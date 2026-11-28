@@ -1029,6 +1029,49 @@ function stampBalanceAfter(rec, kind) {
   }
 }
 
+// Delete changes the balance of every later transaction. Replay the ledger in
+// date order and re-freeze each snapshot at the point its own record hit the
+// wallet, so the newest card shows the true balance after the deletion.
+function refreshBalanceSnapshots() {
+  const events = []
+  const push = (rec, walletId, delta, snapshotKey) => {
+    if (!walletId || !isDue(rec) || !isActive(rec) || !recordCounts(rec)) return
+    events.push({
+      rec,
+      walletId,
+      delta,
+      snapshotKey,
+      date: effectiveDate(rec) || '',
+      time: String(rec.time || ''),
+      createdAt: String(rec.createdAt || '')
+    })
+  }
+  state.incomes.forEach((r) => push(r, r.walletId, r.amount, 'balanceAfter'))
+  state.expenses.forEach((r) => push(r, r.walletId, -r.amount, 'balanceAfter'))
+  state.transfers.forEach((t) => {
+    push(t, t.fromId, -(t.amount + t.fee), 'fromBalanceAfter')
+    push(t, t.toId, t.amount, 'toBalanceAfter')
+  })
+  state.assets.forEach((a) => push(a, a.walletId, -a.buyingPrice + (a.sold ? a.sellingPrice : 0), ''))
+  state.debts.forEach((d) => {
+    if (!debtAffectsWallet(d)) return
+    push(d, d.walletId, (DEBT_WALLET_SIGN[d.direction] || -1) * d.amount, 'balanceAfter')
+  })
+  events.sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1
+    if (a.time !== b.time) return a.time < b.time ? -1 : 1
+    if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1
+    return 0
+  })
+  const running = new Map()
+  state.wallets.forEach((w) => running.set(w.id, round2(parseMoney(w.start))))
+  events.forEach((event) => {
+    const value = round2((running.get(event.walletId) || 0) + event.delta)
+    running.set(event.walletId, value)
+    if (event.snapshotKey && event.rec) event.rec[event.snapshotKey] = value
+  })
+}
+
 // The currencies a wallet holds: the ones configured on it, plus any currency
 // an income/expense in that wallet used (so imported or hand-edited data never
 // hides a balance). Main-currency records are excluded — they are already in
@@ -1646,6 +1689,7 @@ export function importCSVText(text) {
   else if (kind === 'transfer') count = importTransfers(text)
   else if (kind === 'budget') count = importBudget(text)
   else if (kind === 'debts') count = importDebts(text)
+  if (count && kind !== 'wallets' && kind !== 'budget') refreshBalanceSnapshots()
   return { ok: true, kind, count }
 }
 
@@ -2038,6 +2082,7 @@ export const store = {
   removeTransaction(kind, id) {
     if (kind === 'transfer') {
       state.transfers = state.transfers.filter((t) => t.id !== id)
+      refreshBalanceSnapshots()
       save()
       return
     }
@@ -2054,6 +2099,7 @@ export const store = {
         remaining.forEach((r) => { r.repeat = 'none' })
       }
     }
+    refreshBalanceSnapshots()
     save()
   },
   // End a whole recurring series: drop every upcoming occurrence and keep the
@@ -2098,6 +2144,7 @@ export const store = {
   },
   removeAsset(id) {
     state.assets = state.assets.filter((a) => a.id !== id)
+    refreshBalanceSnapshots()
     save()
   },
 
@@ -2143,6 +2190,7 @@ export const store = {
     // A Lent / Borrow takes its Collect / Return records with it, otherwise they
     // would be left pointing at nothing.
     state.debts = state.debts.filter((d) => d.id !== id && d.parentId !== id)
+    refreshBalanceSnapshots()
     save()
   },
   debtSummary,
