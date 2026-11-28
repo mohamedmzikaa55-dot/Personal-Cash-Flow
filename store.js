@@ -617,6 +617,24 @@ function defaultState() {
   }
 }
 
+// A brand-new install starts with no sample data at all: no wallets, budgets,
+// income sources, goals or transactions. Only the default settings remain.
+function emptyState() {
+  const fresh = defaultState()
+  return {
+    ...fresh,
+    wallets: [],
+    categories: [],
+    sources: [],
+    goals: [],
+    incomes: [],
+    expenses: [],
+    transfers: [],
+    assets: [],
+    debts: []
+  }
+}
+
 // Only positive numbers survive, and they are stored under the currency's ISO
 // code so a symbol ("$") and its code ("USD") share one entry.
 function normalizeRates(raw) {
@@ -708,10 +726,10 @@ function migrate(raw) {
 function load() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return defaultState()
+    if (!raw) return emptyState()
     return migrate(JSON.parse(raw))
   } catch {
-    return defaultState()
+    return emptyState()
   }
 }
 
@@ -2316,19 +2334,7 @@ export const store = {
   // settings survive. migrate() keeps an explicitly empty collection empty,
   // so this is also what comes back after the next reload.
   clearAll() {
-    const fresh = defaultState()
-    state = {
-      ...fresh,
-      wallets: [],
-      categories: [],
-      sources: [],
-      goals: [],
-      incomes: [],
-      expenses: [],
-      transfers: [],
-      assets: [],
-      debts: []
-    }
+    state = emptyState()
     save()
   }
 }
