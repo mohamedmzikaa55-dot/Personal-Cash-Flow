@@ -15,6 +15,9 @@ let txPeriod = 'month'
 let txSearch = ''
 let txSort = 'date-desc'
 let txWallet = ''
+// The Activity list shows a fixed page of 20; the pager surfaces the rest.
+const TX_PAGE_SIZE = 20
+let txPage = 1
 // Budgets breakdown charts: 'month' or 'year' — Year makes the topbar arrows
 // step twelve months at a time, like the Activity screen's year view.
 let chartPeriod = 'month'
@@ -36,6 +39,9 @@ let calSelected = null
 // breakdown charts' period so browsing days never changes the donut.
 let budgetCal = null
 let budgetCalDay = null
+// When on, the Budget calendar and statistics ignore transactions in wallets
+// marked "Exclude from total balance".
+let budgetExcludeWallets = true
 // Activity tab: which debt-person groups are expanded (collapsed by default).
 let debtOpenPeople = new Set()
 // More tab: which sections are expanded. Every section starts collapsed, so
@@ -519,6 +525,7 @@ const COLLECTIONS = {
   wallet: 'wallets',
   category: 'categories',
   source: 'sources',
+  account: 'accounts',
   asset: 'assets',
   debt: 'debts',
   goal: 'goals',
@@ -1226,15 +1233,42 @@ function txSummaryHtml() {
 }
 
 function txListHtml() {
-  const list = visibleTransactions()
-  if (!list.length) {
+  const all = visibleTransactions()
+  if (!all.length) {
     const q = txSearch.trim()
     const reason = q
       ? `No transactions match "${q.length > 40 ? `${q.slice(0, 40)}…` : q}".`
       : `No ${txFilter === 'all' ? '' : `${txFilter} `}transactions ${periodWord(txPeriod)}${txWallet ? ' in this wallet' : ''}.`
     return emptyState(reason, 'inbox')
   }
-  return list.map(txRow).join('')
+  const pages = Math.max(1, Math.ceil(all.length / TX_PAGE_SIZE))
+  txPage = Math.min(Math.max(1, txPage), pages)
+  return all.slice((txPage - 1) * TX_PAGE_SIZE, txPage * TX_PAGE_SIZE).map(txRow).join('')
+}
+
+// Pager below the list. The select lets you jump straight to a page.
+function txPageHtml() {
+  const total = visibleTransactions().length
+  const pages = Math.max(1, Math.ceil(total / TX_PAGE_SIZE))
+  if (total <= TX_PAGE_SIZE) return ''
+  txPage = Math.min(Math.max(1, txPage), pages)
+  const from = (txPage - 1) * TX_PAGE_SIZE + 1
+  const to = Math.min(total, txPage * TX_PAGE_SIZE)
+  return `
+    <div class="pager-info">Showing ${from}–${to} of ${total}</div>
+    <div class="pager-controls">
+      <button class="ghost-btn compact" type="button" data-action="tx-page-prev" ${txPage <= 1 ? 'disabled' : ''}>Previous</button>
+      <label class="pager-jump">Page
+        <select id="tx-page-select">
+          ${Array.from({ length: pages }, (_, i) => `<option value="${i + 1}" ${i + 1 === txPage ? 'selected' : ''}>${i + 1} of ${pages}</option>`).join('')}
+        </select>
+      </label>
+      <button class="ghost-btn compact" type="button" data-action="tx-page-next" ${txPage >= pages ? 'disabled' : ''}>Next</button>
+    </div>`
+}
+
+function resetTxPage() {
+  txPage = 1
 }
 
 // Live search / sort / wallet changes only swap the results in place, so the
@@ -1244,6 +1278,8 @@ function patchTxView() {
   if (summary) summary.innerHTML = txSummaryHtml()
   const list = document.getElementById('tx-list')
   if (list) list.innerHTML = txListHtml()
+  const pager = document.getElementById('tx-pager')
+  if (pager) pager.innerHTML = txPageHtml()
 }
 
 function renderTransactions() {
@@ -1290,6 +1326,9 @@ function renderTransactions() {
 
     <div class="list" id="tx-list">
       ${txListHtml()}
+    </div>
+    <div class="pager" id="tx-pager">
+      ${txPageHtml()}
     </div>
 
     ${pending.length ? `
@@ -1783,8 +1822,12 @@ function budgetCalLabel(key) {
 // Everything the calendar and the statistics cards need for one month: the
 // transactions, per-day totals, and the derived averages / extremes.
 function budgetMonthStats(key) {
-  // Excluded wallets are left out of the calendar and its averages too.
-  const list = store.getTransactions().filter((t) => store.monthKey(t.effDate || t.date) === key && !store.walletExcluded(t))
+  // Excluded wallets are left out unless the "Exclude excluded wallets" switch
+  // on the Budget page is turned off.
+  const list = store.getTransactions().filter((t) => {
+    if (store.monthKey(t.effDate || t.date) !== key) return false
+    return !budgetExcludeWallets || !store.walletExcluded(t)
+  })
   const dayTotals = new Map()
   const catTotals = new Map()
   let income = 0
@@ -1854,6 +1897,10 @@ function renderBudgetCalendar() {
           <button class="icon-btn sm" type="button" data-action="budget-cal-next" aria-label="Next month">${icon('right')}</button>
         </div>
       </div>
+      <label class="row2" style="grid-template-columns:auto 1fr;align-items:center;color:var(--text);margin-top:10px">
+        <input type="checkbox" id="budget-exclude-wallets" ${budgetExcludeWallets ? 'checked' : ''} style="width:auto" />
+        <span>Exclude transactions from excluded wallets</span>
+      </label>
       <div class="cal-grid">
         ${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d) => `<span class="cal-dow">${d}</span>`).join('')}
         ${cells.map((cell) => {
@@ -2069,19 +2116,93 @@ function moreSection({ key, title, meta = '', action = '', actionLabel = '', bod
   `
 }
 
-function renderMore() {
-  const settings = store.getSettings()
+// ---------- plan ----------
+
+// Assets, debts and recurring schedules live on their own tab.
+function renderPlan() {
   const debts = store.debtSummary()
   const debtList = store.getDebts()
   const debtPeople = store.debtPeople().filter((p) => p.receivable > 0 || p.payable > 0)
   const assets = store.getAssets()
+  const repeatCount = store.getRepeatingSchedules('income').length + store.getRepeatingSchedules('expense').length
+  const worth = assets.filter((a) => !a.sold).reduce((s, a) => s + a.buyingPrice, 0)
+  return `
+    <div class="topbar">
+      <div>
+        <p class="kicker">Planning</p>
+        <h1>Plan</h1>
+      </div>
+    </div>
+    <p class="muted tight">Assets, debts and repeated income &amp; expenses are kept together here.</p>
+
+    ${moreSection({
+      key: 'plan-assets',
+      title: 'Assets',
+      meta: `${assets.length} item${assets.length === 1 ? '' : 's'} · worth ${money(worth)}`,
+      action: 'new-asset',
+      actionLabel: '+ Add',
+      body: `<div class="list">
+        ${assets.length ? assets.map((a) => `
+          <article class="item" data-action="edit-asset" data-id="${a.id}">
+            <span class="avatar asset">${escapeHtml((a.name || '?').charAt(0).toUpperCase())}</span>
+            <div class="body">
+              <div class="title">${escapeHtml(a.name)} ${a.sold ? '<span class="badge green">Sold</span>' : ''}</div>
+              <div class="meta">Bought ${money(a.buyingPrice)}${a.date ? ` · ${store.formatDate(a.date)}` : ''}</div>
+            </div>
+            <div class="amount mono">${a.sold ? money(a.sellingPrice) : money(a.buyingPrice)}</div>
+          </article>
+        `).join('') : emptyState('No assets tracked.', 'inbox')}
+      </div>`
+    })}
+
+    ${moreSection({
+      key: 'plan-debts',
+      title: 'Debts',
+      meta: `Lent ${money(debts.lent)} · collected ${money(debts.collected)} · still to collect ${money(debts.outstanding)}`,
+      action: 'new-debt',
+      actionLabel: '+ Add',
+      body: `
+        ${(debts.borrowed || debts.returned) ? `<p class="muted tight" style="margin-bottom:10px">Borrowed ${money(debts.borrowed)} · returned ${money(debts.returned)} · still to return ${money(debts.payable)}</p>` : ''}
+        ${debtPeople.length ? `
+        <div class="list" style="margin-bottom:10px">
+          ${debtPeople.map((p) => `
+            <article class="item">
+              <span class="avatar debt">${icon('person')}</span>
+              <div class="body">
+                <div class="title">${escapeHtml(p.person)}</div>
+                <div class="meta">${[p.receivable ? `owes you ${money(p.receivable)}` : '', p.payable ? `you owe ${money(p.payable)}` : '', `${p.count} record${p.count === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</div>
+              </div>
+            </article>
+          `).join('')}
+        </div>` : ''}
+        <div class="list">
+          ${debtList.length ? debtList.map(debtTxRow).join('') : emptyState('No debts tracked.', 'inbox')}
+        </div>
+      `
+    })}
+
+    ${moreSection({
+      key: 'plan-repeat',
+      title: 'Repeated income &amp; expenses',
+      meta: `${repeatCount} schedule${repeatCount === 1 ? '' : 's'}`,
+      body: `
+        <div class="repeat-disclosures">
+          ${repeatingScheduleDisclosure('income', 'Repeated income')}
+          ${repeatingScheduleDisclosure('expense', 'Repeated expense')}
+        </div>
+      `
+    })}
+  `
+}
+
+function renderMore() {
+  const settings = store.getSettings()
+  const accounts = store.getAccounts()
+  const active = store.getActiveAccount()
   const report = store.importReport()
   // The same currency list the wallet form offers, so a main/secondary
   // currency can always be picked for the balances already in use.
   const currencies = store.currencyChoices()
-  // Head summaries, so a collapsed section still says what it holds.
-  const repeatCount = store.getRepeatingSchedules('income').length + store.getRepeatingSchedules('expense').length
-  const worth = assets.filter((a) => !a.sold).reduce((s, a) => s + a.buyingPrice, 0)
   return `
     <div class="topbar">
       <div>
@@ -2092,15 +2213,23 @@ function renderMore() {
     </div>
 
     ${moreSection({
-      key: 'repeat',
-      title: 'Repeated income &amp; expenses',
-      meta: `${repeatCount} schedule${repeatCount === 1 ? '' : 's'}`,
-      body: `
-        <div class="repeat-disclosures">
-          ${repeatingScheduleDisclosure('income', 'Repeated income')}
-          ${repeatingScheduleDisclosure('expense', 'Repeated expense')}
-        </div>
-      `
+      key: 'account',
+      title: 'Account Settings',
+      meta: `${accounts.length} account${accounts.length === 1 ? '' : 's'}${active ? ` · Active: ${active.name}` : ''}`,
+      action: 'new-account',
+      actionLabel: '+ Add account',
+      body: `<div class="list">
+        ${accounts.length ? accounts.map((a) => `
+          <article class="item" data-action="edit-account" data-id="${a.id}">
+            <span class="avatar ${a.type === 'business' ? 'debt' : 'income'}">${icon('person')}</span>
+            <div class="body">
+              <div class="title">${escapeHtml(a.name)} <span class="badge ${a.id === (active && active.id) ? 'green' : ''}">${a.type === 'business' ? 'Business' : 'Personal'}</span>${a.id === (active && active.id) ? ' <span class="badge">Active</span>' : ''}</div>
+              <div class="meta">${a.id === (active && active.id) ? 'Currently selected' : 'Tap to edit'}</div>
+            </div>
+            <button class="ghost-btn compact" type="button" data-action="set-active-account" data-id="${a.id}" ${a.id === (active && active.id) ? 'disabled' : ''}>Use</button>
+          </article>
+        `).join('') : emptyState('No accounts yet. Create a personal or business account.', 'inbox')}
+      </div>`
     })}
 
     ${moreSection({
@@ -2129,52 +2258,6 @@ function renderMore() {
     })}
 
     ${moreSection({
-      key: 'assets',
-      title: 'Assets',
-      meta: `${assets.length} item${assets.length === 1 ? '' : 's'} · worth ${money(worth)}`,
-      action: 'new-asset',
-      actionLabel: '+ Add',
-      body: `<div class="list">
-        ${assets.length ? assets.map((a) => `
-          <article class="item" data-action="edit-asset" data-id="${a.id}">
-            <span class="avatar asset">${escapeHtml((a.name || '?').charAt(0).toUpperCase())}</span>
-            <div class="body">
-              <div class="title">${escapeHtml(a.name)} ${a.sold ? '<span class="badge green">Sold</span>' : ''}</div>
-              <div class="meta">Bought ${money(a.buyingPrice)}${a.date ? ` · ${store.formatDate(a.date)}` : ''}</div>
-            </div>
-            <div class="amount mono">${a.sold ? money(a.sellingPrice) : money(a.buyingPrice)}</div>
-          </article>
-        `).join('') : emptyState('No assets tracked.', 'inbox')}
-      </div>`
-    })}
-
-    ${moreSection({
-      key: 'debts',
-      title: 'Debts',
-      meta: `Lent ${money(debts.lent)} · collected ${money(debts.collected)} · still to collect ${money(debts.outstanding)}`,
-      action: 'new-debt',
-      actionLabel: '+ Add',
-      body: `
-        ${(debts.borrowed || debts.returned) ? `<p class="muted tight" style="margin-bottom:10px">Borrowed ${money(debts.borrowed)} · returned ${money(debts.returned)} · still to return ${money(debts.payable)}</p>` : ''}
-        ${debtPeople.length ? `
-        <div class="list" style="margin-bottom:10px">
-          ${debtPeople.map((p) => `
-            <article class="item">
-              <span class="avatar debt">${icon('person')}</span>
-              <div class="body">
-                <div class="title">${escapeHtml(p.person)}</div>
-                <div class="meta">${[p.receivable ? `owes you ${money(p.receivable)}` : '', p.payable ? `you owe ${money(p.payable)}` : '', `${p.count} record${p.count === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</div>
-              </div>
-            </article>
-          `).join('')}
-        </div>` : ''}
-        <div class="list">
-          ${debtList.length ? debtList.map(debtTxRow).join('') : emptyState('No debts tracked.', 'inbox')}
-        </div>
-      `
-    })}
-
-    ${moreSection({
       key: 'data',
       title: 'Data',
       meta: 'Backup · CSV import · Currency',
@@ -2190,7 +2273,7 @@ function renderMore() {
         `)}
         ${settingsRow('safe', 'Backup', `
           <p class="muted tight">A backup holds everything: settings, wallets, budgets, income sources, goals, assets and every transaction.</p>
-          <p class="muted tight">${report.wallets} wallets · ${report.categories} budgets · ${report.sources} income sources · ${report.goals} goals · ${report.incomes} income · ${report.expenses} expenses · ${report.transfers} transfers · ${report.debts} debts · ${report.assets} assets</p>
+          <p class="muted tight">${report.wallets} wallets · ${report.accounts} accounts · ${report.categories} budgets · ${report.sources} income sources · ${report.goals} goals · ${report.incomes} income · ${report.expenses} expenses · ${report.transfers} transfers · ${report.debts} debts · ${report.assets} assets</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
              <button class="ghost-btn" data-action="export-backup">Export backup</button>
              <button class="ghost-btn" data-action="export-backup-pick">Export to location…</button>
@@ -2825,6 +2908,20 @@ function renderModal() {
     const s = modalPayload || {}
     title = `${isEdit ? 'Edit' : 'New'} income source`
     body = `<label>Source name<input name="name" required maxlength="60" value="${escapeHtml(s.name || '')}" placeholder="Salary" /></label>`
+  } else if (modal === 'account') {
+    const a = modalPayload || {}
+    const type = a.type === 'business' ? 'business' : 'personal'
+    title = `${isEdit ? 'Edit' : 'New'} account`
+    body = `
+      <p class="muted tight">Create a personal or business account to keep your money separate.</p>
+      <label>Account name<input name="name" required maxlength="60" value="${escapeHtml(a.name || '')}" placeholder="Personal" /></label>
+      <label>Type<select name="type">
+        <option value="personal" ${type === 'personal' ? 'selected' : ''}>Personal</option>
+        <option value="business" ${type === 'business' ? 'selected' : ''}>Business</option>
+      </select></label>
+      <label class="row2" style="grid-template-columns:auto 1fr;align-items:center;color:var(--text)">
+        <input type="checkbox" name="active" ${isEdit ? '' : 'checked'} style="width:auto" /> Make this the active account
+      </label>`
   } else if (modal === 'goal') {
     const g = modalPayload || {}
     title = `${isEdit ? 'Edit' : 'New'} monthly goal`
@@ -3032,6 +3129,7 @@ function renderModal() {
   const deleteActions = {
     wallet: 'delete-wallet',
     category: 'delete-category',
+    account: 'delete-account',
     income: 'delete-transaction',
     expense: 'delete-transaction',
     transfer: 'delete-transaction',
@@ -3071,15 +3169,17 @@ function render() {
         ${screen === 'activity' ? renderTransactions() : ''}
         ${screen === 'wallets' ? (walletDetail ? renderWalletDetail() : renderWallets()) : ''}
         ${screen === 'budgets' ? renderBudgets() : ''}
+        ${screen === 'plan' ? renderPlan() : ''}
         ${screen === 'more' ? renderMore() : ''}
       </main>
       ${showFab ? `<button class="fab" data-action="open-add" aria-label="Add income, expense, transfer, debt or wallet">${icon('plus')}</button>` : ''}
-      <nav class="tabbar">
+      <nav class="tabbar tabs-6">
         ${[
           ['home', 'Home', 'home'],
           ['activity', 'Activity', 'list'],
           ['wallets', 'Wallets', 'wallet'],
           ['budgets', 'Budgets', 'chart'],
+          ['plan', 'Plan', 'target'],
           ['more', 'More', 'more']
         ].map(([key, label, ico]) => `<button class="tab ${screen === key ? 'active' : ''}" data-screen="${key}" ${screen === key ? 'aria-current="page"' : ''}>${icon(ico)}<span>${label}</span></button>`).join('')}
       </nav>
@@ -3093,6 +3193,7 @@ function render() {
   const searchInput = document.getElementById('tx-search')
   if (searchInput) searchInput.addEventListener('input', (event) => {
     txSearch = event.target.value || ''
+    resetTxPage()
     patchTxView()
   })
   mountCounters()
@@ -3237,9 +3338,11 @@ document.addEventListener('click', (event) => {
     render()
     return
   }
-  if (action === 'set-filter') { txFilter = actionEl.dataset.filter; render(); return }
-  if (action === 'set-period') { txPeriod = actionEl.dataset.period || 'month'; render(); return }
-  if (action === 'clear-search') { txSearch = ''; render(); return }
+  if (action === 'set-filter') { txFilter = actionEl.dataset.filter; resetTxPage(); render(); return }
+  if (action === 'set-period') { txPeriod = actionEl.dataset.period || 'month'; resetTxPage(); render(); return }
+  if (action === 'clear-search') { txSearch = ''; resetTxPage(); render(); return }
+  if (action === 'tx-page-prev') { txPage = Math.max(1, txPage - 1); render(); return }
+  if (action === 'tx-page-next') { txPage += 1; render(); return }
   if (action === 'chart-period') { chartPeriod = actionEl.dataset.value === 'year' ? 'year' : 'month'; render(); return }
   if (action === 'budget-cal-prev') { shiftBudgetCal(-1); render(); return }
   if (action === 'budget-cal-next') { shiftBudgetCal(1); render(); return }
@@ -3432,6 +3535,7 @@ document.addEventListener('click', (event) => {
     'new-wallet': 'wallet', 'edit-wallet': 'wallet',
     'new-category': 'category', 'edit-category': 'category',
     'new-source': 'source', 'edit-source': 'source',
+    'new-account': 'account', 'edit-account': 'account',
     'new-asset': 'asset', 'edit-asset': 'asset',
     'new-debt': 'debt', 'edit-debt': 'debt',
     'new-goal': 'goal', 'edit-goal': 'goal'
@@ -3643,6 +3747,19 @@ document.addEventListener('click', (event) => {
     goBack()
     return
   }
+  if (action === 'delete-account') {
+    if (!window.confirm('Delete this account?')) return
+    store.removeAccount(actionEl.dataset.id)
+    toast('Account deleted')
+    goBack()
+    return
+  }
+  if (action === 'set-active-account') {
+    store.setActiveAccount(actionEl.dataset.id)
+    toast('Active account changed')
+    render()
+    return
+  }
   if (action === 'delete-asset') {
     if (!window.confirm('Delete this asset?')) return
     store.removeAsset(actionEl.dataset.id)
@@ -3772,6 +3889,12 @@ document.addEventListener('submit', (event) => {
     if (id) store.updateSource(id, fields)
     else store.addSource(fields)
     toast(id ? 'Source updated' : 'Source added')
+  } else if (type === 'account') {
+    const fields = { name: get('name'), type: get('type') === 'business' ? 'business' : 'personal', active: data.get('active') === 'on' }
+    if (!fields.name) return
+    if (id) store.updateAccount(id, fields)
+    else store.addAccount(fields)
+    toast(id ? 'Account updated' : 'Account added')
   } else if (type === 'goal') {
     const fields = { name: get('name'), limit: num('limit'), walletId: get('walletId'), categoryId: get('categoryId'), strict: get('strict') !== 'warn', month: get('month') }
     if (!fields.name) return
@@ -3909,12 +4032,24 @@ document.addEventListener('change', (event) => {
   const el = event.target
   if (el && el.id === 'tx-sort') {
     txSort = TX_SORTS.some(([value]) => value === el.value) ? el.value : 'date-desc'
+    resetTxPage()
     patchTxView()
     return
   }
   if (el && el.id === 'tx-wallet') {
     txWallet = el.value || ''
+    resetTxPage()
     patchTxView()
+    return
+  }
+  if (el && el.id === 'tx-page-select') {
+    txPage = Math.max(1, Number(el.value) || 1)
+    patchTxView()
+    return
+  }
+  if (el && el.id === 'budget-exclude-wallets') {
+    budgetExcludeWallets = el.checked !== false
+    render()
     return
   }
   if (el && el.id === 'main-currency') {

@@ -346,6 +346,15 @@ function normalizeSource(source) {
   return { id: source.id || uid('s'), name: str(source.name, 60) || 'Source' }
 }
 
+function normalizeAccount(account) {
+  const type = account.type === 'business' ? 'business' : 'personal'
+  return {
+    id: account.id || uid('ac'),
+    name: str(account.name, 60) || (type === 'business' ? 'Business' : 'Personal'),
+    type
+  }
+}
+
 // An amount entered in another currency is kept twice: `amount` is what the
 // wallet actually moved (always in the app's main currency) and
 // `originalAmount` / `currency` / `rate` remember what the user typed, so the
@@ -603,8 +612,10 @@ function defaultState() {
       ratesUpdatedAt: '',
       pendingAffectsBalance: false,
       reminderEnabled: false,
-      reminderTime: '20:00'
+      reminderTime: '20:00',
+      activeAccountId: ''
     },
+    accounts: [],
     wallets: DEFAULT_WALLETS.map(normalizeWallet),
     categories: DEFAULT_CATEGORIES.map(normalizeCategory),
     sources: DEFAULT_SOURCES.map((name) => normalizeSource({ name })),
@@ -623,6 +634,7 @@ function emptyState() {
   const fresh = defaultState()
   return {
     ...fresh,
+    accounts: [],
     wallets: [],
     categories: [],
     sources: [],
@@ -666,7 +678,8 @@ function migrate(raw) {
     ratesUpdatedAt: str(raw.settings && raw.settings.ratesUpdatedAt, 40),
     pendingAffectsBalance: raw.settings && raw.settings.pendingAffectsBalance === true,
     reminderEnabled: raw.settings && raw.settings.reminderEnabled === true,
-    reminderTime: (raw.settings && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(raw.settings.reminderTime || ''))) ? raw.settings.reminderTime : '20:00'
+    reminderTime: (raw.settings && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(raw.settings.reminderTime || ''))) ? raw.settings.reminderTime : '20:00',
+    activeAccountId: str(raw.settings && raw.settings.activeAccountId, 60)
   }
   // A saved single rate for the secondary currency becomes an entry in the map.
   const legacyCode = currencyCode(out.settings.secondaryCurrency)
@@ -692,6 +705,10 @@ function migrate(raw) {
     })
   }
   if (Array.isArray(raw.sources)) out.sources = raw.sources.map(normalizeSource)
+  out.accounts = Array.isArray(raw.accounts) ? raw.accounts.map(normalizeAccount) : []
+  if (!out.accounts.some((a) => a.id === out.settings.activeAccountId)) {
+    out.settings.activeAccountId = out.accounts.length ? out.accounts[0].id : ''
+  }
   out.goals = Array.isArray(raw.goals) ? raw.goals.map(normalizeGoal) : []
   out.incomes = Array.isArray(raw.incomes) ? raw.incomes.map(normalizeIncome) : []
   out.expenses = Array.isArray(raw.expenses) ? raw.expenses.map(normalizeExpense) : []
@@ -2144,6 +2161,40 @@ export const store = {
   },
   ensureRecurring: extendRecurringSeries,
 
+  // Accounts (personal / business)
+  getAccounts() {
+    return state.accounts.map((a) => ({ ...a }))
+  },
+  getActiveAccount() {
+    return state.accounts.find((a) => a.id === state.settings.activeAccountId) || null
+  },
+  addAccount(fields) {
+    const account = normalizeAccount(fields)
+    state.accounts.push(account)
+    if (!state.settings.activeAccountId || fields.active === true) state.settings.activeAccountId = account.id
+    save()
+    return account
+  },
+  updateAccount(id, fields) {
+    const account = state.accounts.find((a) => a.id === id)
+    if (!account) return
+    Object.assign(account, normalizeAccount({ ...account, ...fields, id }))
+    if (fields.active === true) state.settings.activeAccountId = account.id
+    save()
+  },
+  removeAccount(id) {
+    state.accounts = state.accounts.filter((a) => a.id !== id)
+    if (state.settings.activeAccountId === id) {
+      state.settings.activeAccountId = state.accounts.length ? state.accounts[0].id : ''
+    }
+    save()
+  },
+  setActiveAccount(id) {
+    if (!state.accounts.some((a) => a.id === id)) return
+    state.settings.activeAccountId = id
+    save()
+  },
+
   // Assets
   getAssets() {
     return state.assets.map((a) => ({ ...a }))
@@ -2300,6 +2351,7 @@ export const store = {
   importReport() {
     return {
       wallets: state.wallets.length,
+      accounts: state.accounts.length,
       incomes: state.incomes.length,
       expenses: state.expenses.length,
       transfers: state.transfers.length,
@@ -2318,7 +2370,7 @@ export const store = {
   importBackup(payload) {
     const data = payload && payload.data && typeof payload.data === 'object' ? payload.data : payload
     if (!data || typeof data !== 'object') return false
-    const allowed = ['wallets', 'categories', 'sources', 'goals', 'incomes', 'expenses', 'transfers', 'assets', 'debts']
+    const allowed = ['wallets', 'accounts', 'categories', 'sources', 'goals', 'incomes', 'expenses', 'transfers', 'assets', 'debts']
     if (!allowed.some((key) => Array.isArray(data[key]))) return false
     const restored = migrate(data)
     // migrate() falls back to the starter data when a collection is empty, so a
