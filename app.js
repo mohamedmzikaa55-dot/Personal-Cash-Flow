@@ -261,12 +261,16 @@ function syncItemsTotal(form) {
 
 function itemsSectionHtml(items) {
   return `
-    <div class="seg-field" data-items-section>
-      <span class="seg-label">Items (optional)</span>
-      <div data-items-list>${itemsHtml(items)}</div>
-      <button type="button" class="ghost-btn compact" data-action="tx-add-item" style="margin-top:8px">+ Add item</button>
-      <p class="muted tight" data-items-note style="margin-top:4px"></p>
-    </div>`
+      <div class="seg-field split-items" data-items-section>
+        <div class="split-items-head">
+          <span class="seg-label">${icon('list')} Split items</span>
+          <span class="split-count">${items.length} item${items.length === 1 ? '' : 's'}</span>
+          <button type="button" class="ghost-btn compact" data-action="tx-add-item">+ Add item</button>
+        </div>
+        <div data-items-list>${itemsHtml(items)}</div>
+        <p class="muted tight" data-items-note style="margin-top:4px"></p>
+        <p class="muted tight split-note">Sum locks the total amount box automatically.</p>
+      </div>`
 }
 
 // The frozen balance snapshot shown on a transaction card. Inside one wallet
@@ -387,20 +391,21 @@ function repeatingScheduleRow(schedule) {
     ? store.sourceName(next.sourceId) || 'Income'
     : store.categoryName(next.categoryId) || 'Uncategorised'
   return `
-    <article class="item">
-      <span class="avatar" style="background:${isIncome ? 'var(--green)' : 'var(--red)'}">${icon(isIncome ? 'up' : 'down')}</span>
-      <div class="body">
-        <div class="title">${escapeHtml(next.name)}</div>
-        <div class="meta">${escapeHtml(repeatLabel(repeat))} · next ${escapeHtml(store.formatDate(next.date))} at ${escapeHtml(next.time || '00:00')}</div>
-        <div class="meta">${escapeHtml(detail)} · ${upcoming.length} remaining${skipped ? ` · ${skipped} skipped` : ''}</div>
-      </div>
-      <div class="repeat-actions">
-        <div class="amount ${isIncome ? 'pos' : 'neg'} mono">${isIncome ? '+' : '−'}${amountLabel(next)}${amountMainLine(next)}</div>
-        <div class="row-actions">
-          <button class="mini-btn" type="button" data-action="edit-transaction" data-kind="${kind}" data-id="${next.id}" aria-label="Edit schedule" title="Edit this schedule">${icon('edit')}</button>
-          <button class="mini-btn" type="button" data-action="open-schedule" data-kind="${kind}" data-id="${escapeHtml(id)}" aria-label="Manage dates" title="Open calendar">${icon('cal')}</button>
-          <button class="mini-btn danger" type="button" data-action="end-series" data-kind="${kind}" data-id="${escapeHtml(id)}" aria-label="End recurring series" title="End this recurring series">${icon('trash')}</button>
+    <article class="item tx-card repeat-card">
+      <div class="tx-card-top">
+        <span class="avatar" style="background:${isIncome ? 'var(--green)' : 'var(--red)'}">${icon(isIncome ? 'up' : 'down')}</span>
+        <div class="body">
+          <div class="title">${escapeHtml(next.name)} <span class="badge ${isIncome ? 'green' : 'red'}">${isIncome ? 'Income' : 'Expense'}</span></div>
+          <div class="meta">${escapeHtml(repeatLabel(repeat))} · next ${escapeHtml(store.formatDate(next.date))} at ${escapeHtml(next.time || '00:00')}</div>
+          <div class="meta">${escapeHtml(detail)} · ${upcoming.length} remaining${skipped ? ` · ${skipped} skipped` : ''}</div>
         </div>
+        <div class="amount ${isIncome ? 'pos' : 'neg'} mono">${isIncome ? '+' : '−'}${amountLabel(next)}${amountMainLine(next)}</div>
+      </div>
+      ${snapshotLine({ ...next, kind }, '')}
+      <div class="row-actions" style="margin-top:8px">
+        <button class="mini-btn" type="button" data-action="edit-transaction" data-kind="${kind}" data-id="${next.id}" aria-label="Edit schedule" title="Edit this schedule">${icon('edit')}</button>
+        <button class="mini-btn" type="button" data-action="open-schedule" data-kind="${kind}" data-id="${escapeHtml(id)}" aria-label="Manage dates" title="Open calendar">${icon('cal')}</button>
+        <button class="mini-btn danger" type="button" data-action="end-series" data-kind="${kind}" data-id="${escapeHtml(id)}" aria-label="End recurring series" title="End this recurring series">${icon('trash')}</button>
       </div>
     </article>
   `
@@ -541,6 +546,38 @@ const COLLECTIONS = {
 function findRecord(kind, id) {
   const list = store.getState()[COLLECTIONS[kind]] || []
   return list.find((item) => item.id === id) || null
+}
+
+// A row of tappable chips standing in for the source / category select, like
+// the "Source Category" chips in the prototype. A hidden input keeps the real
+// form field that the save handler already reads.
+function chipPickerHtml(list, selected, name, label, glyph) {
+  return `
+    <div class="chip-picker" data-chip-picker>
+      <div class="chip-picker-head">
+        <span class="field-label">${escapeHtml(label)}</span>
+        <span class="chip-picker-count">${list.length} available</span>
+      </div>
+      <div class="chip-picker-row">
+        ${list.map((item) => `
+          <button type="button" class="picker-chip ${item.id === selected ? 'on' : ''}" data-action="pick-chip" data-target="${name}" data-value="${escapeHtml(item.id)}" aria-pressed="${item.id === selected ? 'true' : 'false'}">
+            ${icon(glyph)}<span>${escapeHtml(item.name)}</span>
+          </button>`).join('') || '<span class="muted tight">Add one from Budgets first.</span>'}
+      </div>
+      <input type="hidden" name="${name}" value="${escapeHtml(selected || '')}" />
+    </div>`
+}
+
+function pendingSwitchHtml(checked, label, hint) {
+  return `
+    <label class="pending-switch">
+      <span class="pending-switch-text">
+        <span class="pending-switch-title">${escapeHtml(label)} <span class="pending-help" title="${escapeHtml(hint)}">?</span></span>
+        <span class="muted">${escapeHtml(hint)}</span>
+      </span>
+      <input type="checkbox" name="pending" ${checked ? 'checked' : ''} />
+      <span class="switch-track"><span class="switch-knob"></span></span>
+    </label>`
 }
 
 function optionSelect(list, selected, name) {
@@ -1081,8 +1118,8 @@ function pendingRow(rec) {
       </div>`
   if (rec.kind === 'transfer') {
     return `
-      <article class="item">
-        <span class="avatar transfer">${icon('transfer')}</span>
+      <article class="item pending-row">
+        <span class="avatar pending-amber">${icon('up')}</span>
         <div class="body">
           <div class="title">${escapeHtml(store.walletName(rec.fromId) || '?')} → ${escapeHtml(store.walletName(rec.toId) || '?')}</div>
           <div class="meta">${amountLabel(rec)}${rec.fee ? ` + fee ${hasForeignAmount(rec) ? `${plainMoney(rec.originalFee)} ${escapeHtml(rec.currency)}` : money(rec.fee)}` : ''}${amountMainNote(rec)} · ${store.formatDate(rec.date)}${rec.time ? ' · ' + rec.time : ''}</div>
@@ -1100,8 +1137,8 @@ function pendingRow(rec) {
     `${store.formatDate(rec.date)}${rec.time ? ' · ' + rec.time : ''}`
   ].map((bit) => escapeHtml(bit)).join(' · ') + itemsSummary(rec)
   return `
-    <article class="item">
-      <span class="avatar ${isIncome ? 'income' : 'expense'}">${icon(isIncome ? 'up' : 'down')}</span>
+    <article class="item pending-row">
+      <span class="avatar pending-amber ${isIncome ? 'income' : 'expense'}">${icon(isIncome ? 'up' : 'down')}</span>
       <div class="body">
         <div class="title">${escapeHtml(rec.name)} <span class="badge gold">Pending</span></div>
         <div class="meta">${meta}</div>
@@ -1379,12 +1416,12 @@ function renderTransactions() {
     </div>
 
     ${pending.length ? `
-    <section class="section" style="margin-top:18px">
+    <section class="section pending-section" style="margin-top:18px">
       <div class="section-head">
-        <h2>Pending transactions</h2>
-        <button class="ghost-btn compact" data-action="release-all-pending">Release all</button>
+        <h2><span class="pending-dot"></span> Pending (${pending.length})</h2>
+        <button class="ghost-btn compact pending-release-all" data-action="release-all-pending">Release All</button>
       </div>
-      <p class="muted tight" style="margin-bottom:10px">Waiting to be released — nothing here touches your balances or totals until you release it.</p>
+      <p class="muted tight" style="margin-bottom:10px">Pending entries do not impact wallet balances until explicitly released into the ledger.</p>
       <div class="list">
         ${pending.map(pendingRow).join('')}
       </div>
@@ -1412,10 +1449,14 @@ function debtSectionHtml() {
   ].filter(Boolean)
   const groups = debtGroupsByPerson(debts)
   return `
-    <section class="section" style="margin-top:18px">
+    <section class="section debts-section" style="margin-top:18px">
       <div class="section-head">
-        <h2>Debt transactions</h2>
+        <h2>${icon('person')} Debts and Receivables</h2>
         <button class="ghost-btn compact" data-action="new-debt">+ Add</button>
+      </div>
+      <div class="debts-metrics">
+        <div><span>Lent / to collect</span><b class="mono pos">${money(summary.lent)} <small>· ${money(summary.outstanding)}</small></b></div>
+        <div><span>Borrowed / to return</span><b class="mono neg">${money(summary.borrowed)} <small>· ${money(summary.payable)}</small></b></div>
       </div>
       <p class="muted tight" style="margin-bottom:10px">${open} still open · ${parts.join(' · ')}</p>
       <div class="list">
@@ -2204,7 +2245,7 @@ function renderPlan() {
 
     ${moreSection({
       key: 'plan-debts',
-      title: 'Debts',
+      title: 'Debts and Receivables',
       meta: `Lent ${money(debts.lent)} · collected ${money(debts.collected)} · still to collect ${money(debts.outstanding)}`,
       action: 'new-debt',
       actionLabel: '+ Add',
@@ -2409,6 +2450,7 @@ function scheduleModalHtml() {
             ${selected.skipped ? '<span class="badge gold">Skipped</span>' : ''}
             ${selected.excepted ? '<span class="badge">Edited</span>' : ''}
           </div>
+          ${snapshotLine({ ...selected, kind }, '')}
           <div class="row-actions">
             <button class="ghost-btn compact" type="button" data-action="cal-toggle-skip" data-kind="${kind}" data-id="${selected.id}">${selected.skipped ? 'Restore' : 'Skip'}</button>
             <button class="ghost-btn compact" type="button" data-action="cal-replace" data-kind="${kind}" data-id="${selected.id}">Replace</button>
@@ -2999,13 +3041,13 @@ function renderModal() {
     const weeklyDays = weeklyDaysFor(r)
     title = `${isEdit ? 'Edit' : 'New'} income`
     body = `
-      <label>Description<input name="name" required maxlength="120" value="${escapeHtml(r.name || '')}" placeholder="Salary, refund…" /></label>
       <div class="row2">
         <div class="field" style="grid-column:1/-1"><span class="field-label">Amount</span>
           ${amountFieldHtml(r)}
         </div>
       </div>
       ${amountCurrencyExtraHtml(r, 'income')}
+      <label class="description-field">Description<input name="name" required maxlength="120" value="${escapeHtml(r.name || '')}" placeholder="Salary, refund…" /></label>
       <div class="row2">
         <label>Date<input name="date" type="date" value="${r.date || store.todayISO()}" /></label>
         <label>Time<input name="time" type="time" value="${escapeHtml(r.time || store.nowTime())}" /></label>
@@ -3028,12 +3070,10 @@ function renderModal() {
       </div>
       <div class="row2">
         <label>Wallet${walletSelect(r.walletId, 'walletId')}</label>
-        <label>Source${optionSelect(store.getSources(), r.sourceId, 'sourceId')}</label>
       </div>
+      ${chipPickerHtml(store.getSources(), r.sourceId, 'sourceId', 'Source category', 'up')}
       <label>Note (optional)<textarea name="note" maxlength="400">${escapeHtml(r.note || '')}</textarea></label>
-      <label class="row2" style="grid-template-columns:auto 1fr;align-items:center;color:var(--text)">
-        <input type="checkbox" name="pending" ${r.pending ? 'checked' : ''} style="width:auto" /> Pending — don't move money yet
-      </label>
+      ${pendingSwitchHtml(Boolean(r.pending), 'Pending transaction', "Don't move money yet")}
       ${isEdit && r.repeatGroupId ? `
       <p class="muted tight">This income is part of a repeated series. Saving changes only this occurrence — it becomes an exception.</p>
       <label style="display:flex;align-items:center;gap:8px;font-size:13px">
@@ -3045,13 +3085,13 @@ function renderModal() {
     const weeklyDays = weeklyDaysFor(r)
     title = `${isEdit ? 'Edit' : 'New'} expense`
     body = `
-      <label>Description<input name="name" required maxlength="120" value="${escapeHtml(r.name || '')}" placeholder="Groceries, rent…" /></label>
       <div class="row2">
         <div class="field" style="grid-column:1/-1"><span class="field-label">Amount</span>
           ${amountFieldHtml(r)}
         </div>
       </div>
       ${amountCurrencyExtraHtml(r, 'expense')}
+      <label class="description-field">Description<input name="name" required maxlength="120" value="${escapeHtml(r.name || '')}" placeholder="Groceries, rent…" /></label>
       <div class="row2">
         <label>Date<input name="date" type="date" value="${r.date || store.todayISO()}" /></label>
         <label>Time<input name="time" type="time" value="${escapeHtml(r.time || store.nowTime())}" /></label>
@@ -3074,12 +3114,10 @@ function renderModal() {
       </div>
       <div class="row2">
         <label>Wallet${walletSelect(r.walletId, 'walletId')}</label>
-        <label>Category${optionSelect(store.getCategories(), r.categoryId, 'categoryId')}</label>
       </div>
+      ${chipPickerHtml(store.getCategories(), r.categoryId, 'categoryId', 'Spending category', 'tag')}
       <label>Note (optional)<textarea name="note" maxlength="400">${escapeHtml(r.note || '')}</textarea></label>
-      <label class="row2" style="grid-template-columns:auto 1fr;align-items:center;color:var(--text)">
-        <input type="checkbox" name="pending" ${r.pending ? 'checked' : ''} style="width:auto" /> Pending — don't move money yet
-      </label>
+      ${pendingSwitchHtml(Boolean(r.pending), 'Pending transaction', "Don't move money yet")}
       ${isEdit && r.repeatGroupId ? `
       <p class="muted tight">This expense is part of a repeated series. Saving changes only this occurrence — it becomes an exception.</p>
       <label style="display:flex;align-items:center;gap:8px;font-size:13px">
@@ -3105,9 +3143,7 @@ function renderModal() {
         <label>From${walletSelect(r.fromId, 'fromId')}</label>
         <label>To${walletSelect(r.toId, 'toId')}</label>
       </div>
-      <label class="row2" style="grid-template-columns:auto 1fr;align-items:center;color:var(--text)">
-        <input type="checkbox" name="pending" ${r.pending ? 'checked' : ''} style="width:auto" /> Pending transfer — don't move money yet
-      </label>
+      ${pendingSwitchHtml(Boolean(r.pending), 'Pending transfer', "Don't move money yet")}
       <label>Note (optional)<textarea name="note" maxlength="400">${escapeHtml(r.note || '')}</textarea></label>
     `
   } else if (modal === 'asset') {
@@ -3133,17 +3169,17 @@ function renderModal() {
     const linked = direction === 'Collect' || direction === 'Return'
     title = `${isEdit ? 'Edit' : 'New'} debt transaction`
     body = `
-      <label>Description<input name="name" maxlength="120" value="${escapeHtml(d.name || '')}" placeholder="What is this debt for?" /></label>
-      <div class="row2">
-        <label>Person<input name="person" required maxlength="80" value="${escapeHtml(d.person || '')}" placeholder="Who?" /></label>
-        <label>Number<input name="number" maxlength="40" value="${escapeHtml(d.number || '')}" placeholder="Phone or reference" /></label>
-      </div>
       <div class="row2">
         <div class="field" style="grid-column:1/-1"><span class="field-label">Amount</span>
           ${amountFieldHtml(d)}
         </div>
       </div>
       ${amountCurrencyExtraHtml(d, 'debt')}
+      <label class="description-field">Description<input name="name" maxlength="120" value="${escapeHtml(d.name || '')}" placeholder="What is this debt for?" /></label>
+      <div class="row2">
+        <label>Person<input name="person" required maxlength="80" value="${escapeHtml(d.person || '')}" placeholder="Who?" /></label>
+        <label>Number<input name="number" maxlength="40" value="${escapeHtml(d.number || '')}" placeholder="Phone or reference" /></label>
+      </div>
       <label>Type<select name="direction" data-debt-direction>
           ${Object.keys(DEBT_TYPES).map((key) => `<option value="${key}" ${key === direction ? 'selected' : ''}>${key}</option>`).join('')}
         </select></label>
@@ -3386,6 +3422,19 @@ document.addEventListener('click', (event) => {
   if (action === 'clear-search') { txSearch = ''; resetTxPage(); render(); return }
   if (action === 'tx-page-prev') { txPage = Math.max(1, txPage - 1); render(); return }
   if (action === 'tx-page-next') { txPage += 1; render(); return }
+  if (action === 'pick-chip') {
+    const form = actionEl.closest('form')
+    const hidden = form && form.querySelector(`input[name="${actionEl.dataset.target}"]`)
+    if (!hidden) return
+    hidden.value = hidden.value === actionEl.dataset.value ? '' : actionEl.dataset.value
+    const wrap = actionEl.closest('[data-chip-picker]')
+    if (wrap) wrap.querySelectorAll('[data-action="pick-chip"]').forEach((b) => {
+      const on = b.dataset.value === hidden.value
+      b.classList.toggle('on', on)
+      b.setAttribute('aria-pressed', on ? 'true' : 'false')
+    })
+    return
+  }
   if (action === 'chart-period') { chartPeriod = actionEl.dataset.value === 'year' ? 'year' : 'month'; render(); return }
   if (action === 'budget-cal-prev') { shiftBudgetCal(-1); render(); return }
   if (action === 'budget-cal-next') { shiftBudgetCal(1); render(); return }

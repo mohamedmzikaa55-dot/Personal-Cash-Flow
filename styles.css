@@ -2977,6 +2977,334 @@ select:focus {
   opacity: 0.4;
 }
 
+/* Source / category chips in the entry sheet. */
+.chip-picker {
+  display: grid;
+  gap: 8px;
+  background: var(--surface-low);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.chip-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.chip-picker-count {
+  font-size: 10px;
+  color: var(--slate-500);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.chip-picker-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.picker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: var(--surface-lowest);
+  border: 1px solid var(--line);
+  color: var(--slate-400);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.picker-chip svg {
+  width: 14px;
+  height: 14px;
+}
+
+.picker-chip.on {
+  background: var(--accent-soft);
+  border-color: var(--line-accent);
+  color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(123, 208, 255, 0.12);
+}
+
+/* Pending switch in the entry sheet. */
+.pending-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.22);
+  border-radius: 12px;
+  padding: 14px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.pending-switch-text {
+  display: grid;
+  gap: 2px;
+}
+
+.pending-switch-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--slate-200);
+}
+
+.pending-help {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 10px;
+  color: var(--slate-400);
+}
+
+.pending-switch .muted {
+  font-size: 12px;
+  color: var(--amber);
+}
+
+.pending-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.switch-track {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--surface-highest);
+  padding: 2px;
+  transition: background 0.2s ease;
+}
+
+.switch-knob {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--slate-400);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.pending-switch input:checked + .switch-track {
+  background: var(--amber);
+}
+
+.pending-switch input:checked + .switch-track .switch-knob {
+  transform: translateX(20px);
+  background: #020617;
+}
+
+/* Split items panel. */
+.split-items {
+  background: var(--surface-low);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.split-items-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.split-items-head .seg-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tertiary);
+}
+
+.split-items-head .seg-label svg {
+  width: 18px;
+  height: 18px;
+}
+
+.split-count {
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-highest);
+  color: var(--slate-400);
+  letter-spacing: 0.06em;
+}
+
+.split-items-head .ghost-btn {
+  margin-left: auto;
+  color: var(--accent);
+}
+
+.split-note {
+  font-size: 10px;
+  font-style: italic;
+  color: var(--slate-500);
+}
+
+.description-field input {
+  display: flex;
+  align-items: center;
+}
+
+/* Pending transactions — amber panel and icons. */
+.pending-section {
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.pending-section .section-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  color: var(--slate-50);
+}
+
+.pending-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--amber);
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.18);
+  animation: pulse-dot 1.8s ease-in-out infinite;
+}
+
+@keyframes pulse-dot {
+  50% { opacity: 0.45; }
+}
+
+.pending-release-all {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: #020617;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pending-row {
+  background: var(--surface-low);
+  padding: 10px;
+  border-radius: 8px;
+}
+
+.pending-row .avatar {
+  background: rgba(245, 158, 11, 0.16) !important;
+  color: var(--amber);
+}
+
+.pending-row .ghost-btn {
+  border-color: rgba(245, 158, 11, 0.35);
+  color: var(--amber);
+}
+
+/* Debts and receivables card. */
+.debts-section {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.debts-section .section-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--tertiary);
+}
+
+.debts-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.debts-metrics > div {
+  display: grid;
+  gap: 4px;
+  background: var(--surface-lowest);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.debts-metrics span {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--slate-400);
+}
+
+.debts-metrics b {
+  font-size: 14px;
+}
+
+.debts-metrics small {
+  font-size: 10px;
+  color: var(--slate-400);
+}
+
+.debts-section .debt-group {
+  background: var(--surface-low);
+  border-color: var(--line);
+}
+
+/* Repeated schedule cards keep the same snapshot treatment. */
+.repeat-card .tx-snapshot-chip {
+  margin-top: 8px;
+}
+
+/* Activity filter + sort controls. */
+.filter-bar .search-field {
+  background: var(--surface-low);
+  border-radius: 12px;
+  border-color: var(--line);
+}
+
+.filter-bar .chip-row.segmented {
+  background: var(--surface-low);
+  border-radius: 12px;
+  padding: 4px;
+}
+
+.filter-bar .chip-row.segmented .chip.on {
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.filter-bar select {
+  background-color: var(--surface-low);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.tx-group-head .label-caps {
+  color: var(--primary);
+}
+
 
 .legend {
   display: flex;
