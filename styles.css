@@ -3842,3 +3842,101 @@ button.tile:active {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- Tutorial tour overlay ---------- */
+.tutorial-root {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+
+.tutorial-backdrop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: fade-in 0.16s ease both;
+}
+
+.tutorial-card {
+  width: min(420px, 100%);
+  max-height: 86vh;
+  overflow: auto;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  animation: sheet-up 0.22s ease both;
+}
+
+.tutorial-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tutorial-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.tutorial-card h2 {
+  margin: 10px 0 6px;
+  font-size: 20px;
+  line-height: 1.25;
+}
+
+.tutorial-body {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.tutorial-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 14px;
+}
+
+.tutorial-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+.tutorial-dot.done {
+  background: var(--accent-soft);
+}
+
+.tutorial-dot.on {
+  background: var(--accent);
+}
+
+.tutorial-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.tutorial-actions .primary-btn,
+.tutorial-actions .ghost-btn {
+  min-height: 40px;
+}
+
+body.tutorial-open {
+  overflow: hidden;
+}

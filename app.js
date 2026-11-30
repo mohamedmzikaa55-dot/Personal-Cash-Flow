@@ -50,12 +50,175 @@ let debtOpenPeople = new Set()
 // re-renders the whole screen.
 let moreOpen = new Set()
 
+const TUTORIAL_STEPS = [
+  {
+    title: 'Welcome to Personal Cash Flow',
+    body: 'This short tour walks you through every part of the app. You can skip anytime, or reopen it later from More → Tutorial. Everything is saved on this device and works offline.'
+  },
+  {
+    title: 'Your home — total balance',
+    body: 'The home screen shows your total balance, net worth, and a monthly Income / Expense / Save-rate summary. The two tiles let you add income or expense in one tap.'
+  },
+  {
+    title: 'Bottom navigation',
+    body: 'Six tabs: Home, Activity, Wallets, Budgets, Plan, and More. The floating + button adds an income, expense, transfer, debt, or goal from any screen.'
+  },
+  {
+    title: 'Add an income or expense',
+    body: 'Tap + then Income or Expense. Enter the amount first, choose the currency, then fill in entry details. A live hint shows the converted main-currency amount.'
+  },
+  {
+    title: 'Amount & currency',
+    body: 'Type the amount, pick its currency, or use the calculator. A foreign currency uses your saved exchange rate; if none is saved you can enter one. The amount is converted to your main currency for every total.'
+  },
+  {
+    title: 'Description, wallet, source',
+    body: 'Add a description, pick the wallet, and choose a source (income) or category (expense) with tappable chips. Leave a note if you like.'
+  },
+  {
+    title: 'Split items',
+    body: 'Optionally break an entry into Split items — name + amount rows. Their sum locks the total amount. Great for itemized receipts.'
+  },
+  {
+    title: 'Pending transactions',
+    body: 'Mark an entry Pending. It does not move money until you Release it from Activity → Pending. You can release one or all.'
+  },
+  {
+    title: 'Repeated income & expenses',
+    body: 'Set Repeat to weekly, monthly, or custom. The app pre-generates occurrences, lets you skip/restore/edit a single date, and can apply a change to all upcoming occurrences. Schedules live on the Plan tab.'
+  },
+  {
+    title: 'Balance snapshots',
+    body: 'Every income, expense, and transfer stores a frozen Snapshot of the wallet balance right after it. Transfers show both wallets. It is not changed by later edits; deleting a record re-derives later snapshots.'
+  },
+  {
+    title: 'Activity',
+    body: 'Activity lists transactions in pages of 20. Search, filter by day/week/month/year, kind, and wallet, sort by date or amount, and use pagination. Debts and Receivables have their own section.'
+  },
+  {
+    title: 'Transfers',
+    body: 'Move money between wallets. Pick From and To, optional fee paid by the sender on top of the amount, and pending. The amount currency can be changed.'
+  },
+  {
+    title: 'Debts and Receivables',
+    body: 'Record Lent, Collect, Borrow, or Return. Linked repayments reduce what is left; a record is Done when settled. Per-person groups show totals. Find it on Activity and Plan.'
+  },
+  {
+    title: 'Wallets',
+    body: 'Add wallets (In Hand / Digital Wallet / Safe), set opening and allowable balance, keep balances in other currencies, exclude a wallet from totals, reorder, or delete. Deleting requires a zero wallet and a reason.'
+  },
+  {
+    title: 'Plan',
+    body: 'The Plan tab gathers Assets, Debts and Receivables, and Repeated income & expenses. Assets track buying/selling price and paid-from wallet.'
+  },
+  {
+    title: 'Budgets',
+    body: 'Set monthly category budgets, see progress and over/under, a monthly calendar, and spending statistics. Monthly goals can block or warn when a limit is reached.'
+  },
+  {
+    title: 'Accounts',
+    body: 'More → Account Settings: create personal or business accounts and mark one active.'
+  },
+  {
+    title: 'Currency',
+    body: 'More → Currency: pick main and secondary currency, edit rates, or update rates online. Foreign-currency entries convert using these rates.'
+  },
+  {
+    title: 'Preferences',
+    body: 'Choose whether pending transactions move money now or wait for release, and enable a daily reminder.'
+  },
+  {
+    title: 'Backup & data',
+    body: 'More → Data: export/restore a JSON backup, export to a location, import CSV (wallets, income, expense, transfer, budget, debt), check for updates, and clear app data. An automatic backup is exported before updates.'
+  },
+  {
+    title: 'Offline & install',
+    body: 'Works fully offline. Install as an app from your browser or More. It keeps working without internet; rates and updates sync when you are online.'
+  },
+  {
+    title: "You're all set",
+    body: 'That was the full tour. Tap Start tutorial anytime from More → Tutorial. Happy tracking!'
+  }
+]
+
+function tutorialStep() {
+  if (tutorialIndex < 0) return TUTORIAL_STEPS[0]
+  return TUTORIAL_STEPS[tutorialIndex] || TUTORIAL_STEPS[TUTORIAL_STEPS.length - 1]
+}
+
+function renderTutorial() {
+  if (!tutorialOverlay) return
+  const step = tutorialStep()
+  const total = TUTORIAL_STEPS.length
+  const n = tutorialIndex + 1
+  const last = tutorialIndex >= total - 1
+  tutorialOverlay.innerHTML = `
+    <div class="tutorial-backdrop" role="presentation">
+      <div class="tutorial-card" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
+        <div class="tutorial-top">
+          <span class="tutorial-kicker">Tutorial · ${n} / ${total}</span>
+          <button type="button" class="icon-btn sm" data-tutorial="close" aria-label="Close tutorial">${icon('close')}</button>
+        </div>
+        <h2 id="tutorial-title">${escapeHtml(step.title)}</h2>
+        <p class="tutorial-body">${escapeHtml(step.body)}</p>
+        <div class="tutorial-dots" aria-hidden="true">
+          ${TUTORIAL_STEPS.map((_, i) => `<span class="tutorial-dot ${i === tutorialIndex ? 'on' : ''} ${i < tutorialIndex ? 'done' : ''}"></span>`).join('')}
+        </div>
+        <div class="tutorial-actions">
+          <button type="button" class="ghost-btn compact" data-tutorial="prev" ${tutorialIndex <= 0 ? 'disabled' : ''}>Back</button>
+          <button type="button" class="ghost-btn compact" data-tutorial="close">Skip</button>
+          <button type="button" class="primary-btn compact" data-tutorial="${last ? 'close' : 'next'}">${last ? 'Done' : 'Next'}</button>
+        </div>
+      </div>
+    </div>
+  `
+  tutorialOverlay.querySelectorAll('[data-tutorial]').forEach((btn) => {
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation()
+      const cmd = btn.dataset.tutorial
+      if (cmd === 'close') closeTutorial()
+      else if (cmd === 'next') goTutorial(tutorialIndex + 1)
+      else if (cmd === 'prev') goTutorial(tutorialIndex - 1)
+    })
+  })
+}
+
+function goTutorial(index) {
+  tutorialIndex = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, index))
+  renderTutorial()
+}
+
+function openTutorial() {
+  if (tutorialOverlay) return
+  tutorialIndex = 0
+  tutorialOverlay = document.createElement('div')
+  tutorialOverlay.className = 'tutorial-root'
+  document.body.appendChild(tutorialOverlay)
+  renderTutorial()
+  document.body.classList.add('tutorial-open')
+}
+
+function closeTutorial() {
+  if (tutorialOverlay) {
+    tutorialOverlay.remove()
+    tutorialOverlay = null
+  }
+  tutorialIndex = -1
+  document.body.classList.remove('tutorial-open')
+}
+
 // ---------- overlay history ----------
 // Every modal / drill-down pushes a history entry so the Android back button,
 // the iOS edge-swipe and the browser Back all dismiss it instead of leaving
 // the app (or, on Android, closing it outright).
 let pushedOverlays = 0
 let suppressPop = false
+
+// ---------- tutorial tour ----------
+let tutorialOverlay = null
+let tutorialIndex = -1
+
+const TUTORIAL_STEPS = [
 
 function pushOverlay() {
   try {
@@ -2440,6 +2603,16 @@ function renderMore() {
     })}
 
     ${moreSection({
+      key: 'tutorial',
+      title: 'Tutorial',
+      meta: 'Full app tour',
+      body: `
+        <p class="muted tight">Take a guided tour of every screen: home, activity, wallets, budgets, plan, accounts, currency, pending, snapshots, split items, repeated entries, backups and offline use.</p>
+        <button class="primary-btn" type="button" data-action="open-tutorial">Start tutorial</button>
+      `
+    })}
+
+    ${moreSection({
       key: 'prefs',
       title: 'Preferences',
       meta: `Pending ${settings.pendingAffectsBalance ? 'counts as moved' : 'waits for release'} · Reminder ${settings.reminderEnabled ? `on at ${escapeHtml(settings.reminderTime || '20:00')}` : 'off'}`,
@@ -3779,6 +3952,7 @@ document.addEventListener('click', (event) => {
 
   if (action === 'open-wallet') { openWalletDetail(actionEl.dataset.id); return }
   if (action === 'open-add') { openModal('choose', null); return }
+  if (action === 'open-tutorial') { openTutorial(); return }
   const opens = {
     'new-wallet': 'wallet', 'edit-wallet': 'wallet',
     'new-category': 'category', 'edit-category': 'category',
