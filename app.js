@@ -260,14 +260,15 @@ function syncItemsTotal(form) {
 }
 
 function itemsSectionHtml(items) {
+  const list = Array.isArray(items) ? items : []
   return `
       <div class="seg-field split-items" data-items-section>
         <div class="split-items-head">
           <span class="seg-label">${icon('list')} Split items</span>
-          <span class="split-count">${items.length} item${items.length === 1 ? '' : 's'}</span>
+          <span class="split-count">${list.length} item${list.length === 1 ? '' : 's'}</span>
           <button type="button" class="ghost-btn compact" data-action="tx-add-item">+ Add item</button>
         </div>
-        <div data-items-list>${itemsHtml(items)}</div>
+        <div data-items-list>${itemsHtml(list)}</div>
         <p class="muted tight" data-items-note style="margin-top:4px"></p>
         <p class="muted tight split-note">Sum locks the total amount box automatically.</p>
       </div>`
