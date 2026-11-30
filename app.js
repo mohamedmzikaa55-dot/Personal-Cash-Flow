@@ -619,14 +619,14 @@ function renderDashboard() {
         <span class="pill ${summary.net >= 0 ? 'pos' : 'neg'}">${summary.net >= 0 ? '▲' : '▼'} ${money(summary.net)}</span>
       </div>
       <div class="hero-tiles">
-        <div class="tile income">
+        <button type="button" class="tile income" data-action="open-income" aria-label="Add income">
           <span class="tile-label">${icon('up')} Income</span>
           <span class="tile-figure mono">${moneyPreview(summary.income, 'home-income')}</span>
-        </div>
-        <div class="tile expense">
+        </button>
+        <button type="button" class="tile expense" data-action="open-expense" aria-label="Add expense">
           <span class="tile-label">${icon('down')} Expense</span>
           <span class="tile-figure mono">${moneyPreview(summary.expense, 'home-expense')}</span>
-        </div>
+        </button>
         <div class="tile rate ${summary.net < 0 ? 'neg' : ''}">
           <span class="tile-label">Save rate</span>
           <span class="ring" role="img" aria-label="Save rate ${summary.rate}%" style="--p:${summary.net < 0 ? 100 : Math.max(0, Math.min(100, summary.rate))}%"><span>${summary.rate}%</span></span>
@@ -3351,9 +3351,12 @@ function setUpdateStatus(message) {
 }
 
 function applyTheme() {
-  document.documentElement.dataset.theme = store.getTheme()
+  const theme = store.getTheme() === 'light' ? 'light' : 'dark'
+  document.documentElement.dataset.theme = theme
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.content = store.getTheme() === 'light' ? '#eef5f1' : '#020705'
+  if (meta) meta.content = theme === 'light' ? '#f1f5fb' : '#0c1324'
+  const scheme = document.querySelector('meta[name="color-scheme"]')
+  if (scheme) scheme.content = theme
 }
 
 // ---------- events ----------
