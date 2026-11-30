@@ -732,6 +732,12 @@ function chipPickerHtml(list, selected, name, label, glyph) {
 
 // Optional attachment on a transaction: an image or PDF. Images are compressed
 // and re-encoded to WebP before saving; shown lazily.
+function attachmentKindLabel(att) {
+  if (!att) return ''
+  if (att.kind === 'pdf') return 'PDF'
+  return att.mime === 'image/png' ? 'image (PNG)' : 'image (WebP)'
+}
+
 function attachmentFieldHtml(rec) {
   const att = (rec && rec.attachment) || null
   const json = att ? JSON.stringify(att) : ''
@@ -743,23 +749,25 @@ function attachmentFieldHtml(rec) {
         <button type="button" class="ghost-btn compact" data-action="attachment-clear" ${att ? '' : 'hidden'}>Remove</button>
       </div>
       <input type="hidden" name="attachmentJson" value="${escapeHtml(json)}" data-attachment-json />
-      <p class="muted tight" data-attachment-note style="margin-top:4px">${att ? escapeHtml(att.name + ' · ' + (att.kind === 'pdf' ? 'PDF' : 'image (WebP)')) : 'Add an image or PDF. Images are compressed to WebP.'}</p>
+      <p class="muted tight" data-attachment-note style="margin-top:4px">${att ? escapeHtml(att.name + ' · ' + attachmentKindLabel(att)) : 'Add an image or PDF (PDF up to 2 MB). Images are compressed to WebP.'}</p>
       <div data-attachment-preview>${attachmentPreviewHtml(att)}</div>
     </div>`
 }
 
 function attachmentPreviewHtml(att) {
   if (!att || !att.data) return ''
-  if (att.kind === 'pdf') return `<a class="tx-attachment-pdf" href="${escapeHtml(att.data)}" target="_blank" rel="noopener">📎 ${escapeHtml(att.name || 'document.pdf')}</a>`
+  if (att.kind === 'pdf') return `<span class="tx-attachment-pdf">📎 ${escapeHtml(att.name || 'document.pdf')}</span>`
   return `<img class="tx-attachment-img" loading="lazy" src="${escapeHtml(att.data)}" alt="${escapeHtml(att.name || 'attachment')}" />`
 }
 
-function attachmentLine(tx) {
+function attachmentLine(tx, kind) {
   const att = tx && tx.attachment
   if (!att || !att.data) return ''
+  const k = kind || tx.kind || 'debt'
+  const attr = `data-action="view-attachment" data-att-kind="${escapeHtml(k)}" data-att-id="${escapeHtml(tx.id || '')}"`
   const inner = att.kind === 'pdf'
-    ? `<a class="tx-attachment-pdf" href="${escapeHtml(att.data)}" target="_blank" rel="noopener" data-action="view-attachment">📎 ${escapeHtml(att.name || 'document.pdf')}</a>`
-    : `<a class="tx-attachment-link" href="${escapeHtml(att.data)}" target="_blank" rel="noopener" data-action="view-attachment"><img class="tx-attachment-img" loading="lazy" src="${escapeHtml(att.data)}" alt="${escapeHtml(att.name || 'attachment')}" /></a>`
+    ? `<a class="tx-attachment-pdf" href="#" ${attr}>📎 ${escapeHtml(att.name || 'document.pdf')}</a>`
+    : `<a class="tx-attachment-link" href="#" ${attr}><img class="tx-attachment-img" loading="lazy" src="${escapeHtml(att.data)}" alt="${escapeHtml(att.name || 'attachment')}" /></a>`
   return `<div class="tx-attachment">${inner}</div>`
 }
 
@@ -770,6 +778,20 @@ function fileToDataUrl(file) {
     reader.onerror = reject
     reader.readAsDataURL(file)
   })
+}
+
+// Turn a saved data URL back into a Blob, so it can be downloaded or opened
+// without hitting the browser's data: navigation limits.
+function dataUrlToBlob(dataUrl) {
+  const parts = String(dataUrl || '').split(',')
+  const head = parts[0] || ''
+  const body = parts.slice(1).join(',')
+  const mimeMatch = /data:([^;]+)/.exec(head)
+  const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream'
+  const binary = atob(body)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
+  return new Blob([bytes], { type: mime })
 }
 
 function loadImage(src) {
@@ -785,11 +807,15 @@ function loadImage(src) {
 // normalized attachment or null.
 async function processAttachmentFile(file) {
   if (!file) return null
+  const maxPdf = 2 * 1024 * 1024
+  const maxImage = 20 * 1024 * 1024
   if (file.type === 'application/pdf') {
+    if (file.size > maxPdf) throw new Error('PDF is too large — keep it under 2 MB.')
     const data = await fileToDataUrl(file)
     return { kind: 'pdf', name: file.name, mime: 'application/pdf', data }
   }
   if (!file.type.startsWith('image/')) return null
+  if (file.size > maxImage) throw new Error('Image is too large — keep it under 20 MB.')
   const original = await fileToDataUrl(file)
   const img = await loadImage(original)
   const max = 1600
@@ -805,10 +831,15 @@ async function processAttachmentFile(file) {
   canvas.height = Math.max(1, h)
   const ctx = canvas.getContext('2d')
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  let mime = 'image/webp'
   let data = canvas.toDataURL('image/webp', 0.82)
-  if (!data.startsWith('data:image/webp')) data = canvas.toDataURL('image/png')
-  const name = String(file.name || 'image').replace(/\.[^.]+$/, '') + '.webp'
-  return { kind: 'image', name, mime: 'image/webp', data }
+  if (!data.startsWith('data:image/webp')) {
+    data = canvas.toDataURL('image/png')
+    mime = 'image/png'
+  }
+  const ext = mime === 'image/png' ? '.png' : '.webp'
+  const name = String(file.name || 'image').replace(/\.[^.]+$/, '') + ext
+  return { kind: 'image', name, mime, data }
 }
 
 function setAttachmentOnField(section, att) {
@@ -817,7 +848,7 @@ function setAttachmentOnField(section, att) {
   const preview = section.querySelector('[data-attachment-preview]')
   const clearBtn = section.querySelector('[data-action="attachment-clear"]')
   if (json) json.value = att ? JSON.stringify(att) : ''
-  if (note) note.textContent = att ? `${att.name} · ${att.kind === 'pdf' ? 'PDF' : 'image (WebP)'}` : 'Add an image or PDF. Images are compressed to WebP.'
+  if (note) note.textContent = att ? `${att.name} · ${attachmentKindLabel(att)}` : 'Add an image or PDF (PDF up to 2 MB). Images are compressed to WebP.'
   if (preview) preview.innerHTML = attachmentPreviewHtml(att)
   if (clearBtn) clearBtn.hidden = !att
 }
@@ -829,15 +860,18 @@ function wireAttachments() {
       const file = input.files && input.files[0]
       if (!file) return
       try {
+        if (section) section.dataset.processing = '1'
         const att = await processAttachmentFile(file)
         if (att) setAttachmentOnField(section, att)
         else if (section) {
           const note = section.querySelector('[data-attachment-note]')
           if (note) note.textContent = 'Please choose an image or a PDF.'
         }
-      } catch {
+      } catch (err) {
         const note = section && section.querySelector('[data-attachment-note]')
-        if (note) note.textContent = 'Could not read that file.'
+        if (note) note.textContent = (err && err.message) || 'Could not read that file.'
+      } finally {
+        if (section) delete section.dataset.processing
       }
     })
   })
@@ -1328,6 +1362,7 @@ function debtTxRow(d) {
       <div class="body">
         <div class="title">${title}${personBit}</div>
         <div class="meta">${bits.join(' · ')}${stateBit ? ' · ' + stateBit : ''}</div>
+        ${attachmentLine(d, 'debt')}
       </div>
       ${actions}
     </article>
@@ -1383,6 +1418,7 @@ function txRow(tx, walletId) {
         ${amount}
       </div>
       <div class="tx-card-note">${escapeHtml(note)}</div>
+      ${attachmentLine(tx)}
       ${snapshotLine(tx, walletId)}
     </article>
   `
@@ -1403,6 +1439,7 @@ function pendingRow(rec) {
         <div class="body">
           <div class="title">${escapeHtml(store.walletName(rec.fromId) || '?')} → ${escapeHtml(store.walletName(rec.toId) || '?')}</div>
           <div class="meta">${amountLabel(rec)}${rec.fee ? ` + fee ${hasForeignAmount(rec) ? `${plainMoney(rec.originalFee)} ${escapeHtml(rec.currency)}` : money(rec.fee)}` : ''}${amountMainNote(rec)} · ${store.formatDate(rec.date)}${rec.time ? ' · ' + rec.time : ''}</div>
+          ${attachmentLine(rec, 'transfer')}
           ${snapshotLine({ ...rec, kind: 'transfer' })}
         </div>
         ${actions}
@@ -1422,6 +1459,7 @@ function pendingRow(rec) {
       <div class="body">
         <div class="title">${escapeHtml(rec.name)} <span class="badge gold">Pending</span></div>
         <div class="meta">${meta}</div>
+        ${attachmentLine(rec)}
         ${snapshotLine(rec)}
       </div>
       ${actions}
@@ -3147,6 +3185,32 @@ function renderModal() {
 
   if (modal === 'schedule') return scheduleModalHtml()
 
+  // A saved attachment opened from a transaction card: images are shown as the
+  // WebP that was stored, PDFs inside a frame with a download fallback.
+  if (modal === 'attachment') {
+    const att = (modalPayload && modalPayload.attachment) || null
+    if (!att || !att.data) return ''
+    const isPdf = att.kind === 'pdf'
+    return `
+      <div class="modal-backdrop attachment-backdrop" data-action="close-modal">
+        <div class="sheet attachment-sheet" role="dialog" aria-modal="true" aria-label="${escapeHtml(att.name || 'Attachment')}">
+          <div class="handle"></div>
+          <div class="attachment-view-head">
+            <span class="attachment-view-title">${escapeHtml(att.name || (isPdf ? 'Document' : 'Image'))}</span>
+            <button type="button" class="icon-btn sm" data-action="close-modal" aria-label="Close attachment">${icon('close')}</button>
+          </div>
+          ${isPdf
+            ? `<iframe class="attachment-frame" src="${escapeHtml(att.data)}" title="${escapeHtml(att.name || 'PDF')}"></iframe>`
+            : `<img class="attachment-view-img" src="${escapeHtml(att.data)}" alt="${escapeHtml(att.name || 'attachment')}" />`}
+          <div class="form-actions">
+            <button type="button" class="ghost-btn" data-action="download-attachment">Download</button>
+            <button type="button" class="primary-btn" data-action="close-modal">Close</button>
+          </div>
+        </div>
+      </div>
+    `
+  }
+
   if (modal === 'choose') {
     return `
       <div class="modal-backdrop" data-action="close-modal">
@@ -3386,6 +3450,7 @@ function renderModal() {
       </div>
       ${chipPickerHtml(store.getSources(), r.sourceId, 'sourceId', 'Source category', 'up')}
       <label>Note (optional)<textarea name="note" maxlength="400">${escapeHtml(r.note || '')}</textarea></label>
+      ${attachmentFieldHtml(r)}
       ${pendingSwitchHtml(Boolean(r.pending), 'Pending transaction', "Don't move money yet")}
       ${isEdit && r.repeatGroupId ? `
       <p class="muted tight">This income is part of a repeated series. Saving changes only this occurrence — it becomes an exception.</p>
@@ -3430,6 +3495,7 @@ function renderModal() {
       </div>
       ${chipPickerHtml(store.getCategories(), r.categoryId, 'categoryId', 'Spending category', 'tag')}
       <label>Note (optional)<textarea name="note" maxlength="400">${escapeHtml(r.note || '')}</textarea></label>
+      ${attachmentFieldHtml(r)}
       ${pendingSwitchHtml(Boolean(r.pending), 'Pending transaction', "Don't move money yet")}
       ${isEdit && r.repeatGroupId ? `
       <p class="muted tight">This expense is part of a repeated series. Saving changes only this occurrence — it becomes an exception.</p>
@@ -3458,6 +3524,7 @@ function renderModal() {
       </div>
       ${pendingSwitchHtml(Boolean(r.pending), 'Pending transfer', "Don't move money yet")}
       <label>Note (optional)<textarea name="note" maxlength="400">${escapeHtml(r.note || '')}</textarea></label>
+      ${attachmentFieldHtml(r)}
     `
   } else if (modal === 'asset') {
     const a = modalPayload || {}
@@ -3515,6 +3582,7 @@ function renderModal() {
         <input type="checkbox" name="excludeFromWallet" ${d.excludeFromWallet ? 'checked' : ''} style="width:auto" /> Exclude from the selected wallet
       </label>
       <p class="muted tight" style="margin-top:-4px">Lent and Return take money out of the wallet; Collect and Borrow put it in. Collect a Lent back — or return a Borrow — in one go or in several records; the record is marked Done once nothing is left.</p>
+      ${attachmentFieldHtml(d)}
     `
   }
 
@@ -3618,6 +3686,7 @@ function render() {
     updateDebtAmountLimit()
   }
   wireAmountCurrencyForm()
+  wireAttachments()
   scheduleDueRefresh()
 }
 
@@ -3747,7 +3816,33 @@ document.addEventListener('click', (event) => {
     }
     return
   }
-  if (action === 'view-attachment') { event.stopPropagation(); return }
+  if (action === 'view-attachment') {
+    event.preventDefault()
+    event.stopPropagation()
+    const kind = actionEl.dataset.attKind || ''
+    const id = actionEl.dataset.attId || ''
+    const rec = kind === 'debt' ? store.findDebt(id) : store.findTransaction(kind, id)
+    const att = rec && rec.attachment
+    if (att && att.data) openModal('attachment', { attachment: att })
+    return
+  }
+  if (action === 'download-attachment') {
+    const att = modalPayload && modalPayload.attachment
+    if (!att || !att.data) return
+    try {
+      const url = URL.createObjectURL(dataUrlToBlob(att.data))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = att.name || (att.kind === 'pdf' ? 'document.pdf' : 'image.webp')
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 4000)
+    } catch {
+      toast('Could not download that attachment')
+    }
+    return
+  }
 
   if (action === 'pick-chip') {
     const form = actionEl.closest('form')
@@ -4250,6 +4345,12 @@ document.addEventListener('submit', (event) => {
   const type = form.dataset.form
   const id = form.dataset.id
   const data = new FormData(form)
+  // An attachment that is still being compressed must not be saved as "none".
+  if (form.querySelector('[data-attachment-section][data-processing="1"]')) {
+    form.dataset.saving = '0'
+    toast('Preparing the attachment — try again in a moment')
+    return
+  }
   const get = (key) => String(data.get(key) || '').trim()
   const num = (key) => store.parseMoney(get(key))
   // Amount + currency from a sheet, converted to the app's main currency. A
@@ -4283,6 +4384,13 @@ document.addEventListener('submit', (event) => {
     return existing && existing.pending
       ? { pending: false, releasedDate: store.todayISO() }
       : { pending: false }
+  }
+  // Attachments arrive as JSON in a hidden field. Images are already compressed
+  // and re-encoded to WebP in the sheet; PDFs keep their data URL. Empty = none.
+  const attachmentField = () => {
+    const raw = get('attachmentJson')
+    if (!raw) return null
+    try { return JSON.parse(raw) } catch { return null }
   }
 
   if (type === 'confirm-delete-wallet') {
@@ -4346,7 +4454,7 @@ document.addEventListener('submit', (event) => {
     if (items.length) data.set('amount', String(items.reduce((sum, item) => sum + item.amount, 0)))
     const amountInfo = amountFields()
     if (!amountInfo) { form.dataset.saving = '0'; refreshAmountCurrencyHint(form); toast(`Enter a rate for ${get('currency')}`); return }
-    const fields = { name: get('name') || 'Income', ...amountInfo, items, date: get('date'), time: get('time'), walletId: get('walletId'), sourceId: get('sourceId'), note: get('note'), repeat: get('repeat'), weekDays: data.getAll('weekDay'), monthDay: num('monthDay'), customDays: num('customDays'), ...pendingFields('income') }
+    const fields = { name: get('name') || 'Income', ...amountInfo, items, date: get('date'), time: get('time'), walletId: get('walletId'), sourceId: get('sourceId'), note: get('note'), attachment: attachmentField(), repeat: get('repeat'), weekDays: data.getAll('weekDay'), monthDay: num('monthDay'), customDays: num('customDays'), ...pendingFields('income') }
     if (!fields.amount) { toast('Enter an amount'); return }
     if (fields.repeat === 'weekly' && !fields.weekDays.length) {
       const existing = id ? store.findTransaction('income', id) : null
@@ -4362,7 +4470,7 @@ document.addEventListener('submit', (event) => {
     if (items.length) data.set('amount', String(items.reduce((sum, item) => sum + item.amount, 0)))
     const amountInfo = amountFields()
     if (!amountInfo) { form.dataset.saving = '0'; refreshAmountCurrencyHint(form); toast(`Enter a rate for ${get('currency')}`); return }
-    const fields = { name: get('name') || 'Expense', ...amountInfo, items, date: get('date'), time: get('time'), walletId: get('walletId'), categoryId: get('categoryId'), note: get('note'), repeat: get('repeat'), weekDays: data.getAll('weekDay'), monthDay: num('monthDay'), customDays: num('customDays'), ...pendingFields('expense') }
+    const fields = { name: get('name') || 'Expense', ...amountInfo, items, date: get('date'), time: get('time'), walletId: get('walletId'), categoryId: get('categoryId'), note: get('note'), attachment: attachmentField(), repeat: get('repeat'), weekDays: data.getAll('weekDay'), monthDay: num('monthDay'), customDays: num('customDays'), ...pendingFields('expense') }
     if (!fields.amount) { toast('Enter an amount'); return }
     if (fields.repeat === 'weekly' && !fields.weekDays.length) {
       const existing = id ? store.findTransaction('expense', id) : null
@@ -4414,7 +4522,7 @@ document.addEventListener('submit', (event) => {
     if (!amountInfo) { form.dataset.saving = '0'; refreshAmountCurrencyHint(form); toast(`Enter a rate for ${get('currency')}`); return }
     const rawFee = Math.abs(num('fee'))
     const feeInfo = store.convertAmount(rawFee, amountInfo.currency, amountInfo.rate)
-    const fields = { ...amountInfo, fee: feeInfo ? feeInfo.amount : rawFee, originalFee: rawFee, fromId, toId, date: get('date'), note: get('note'), ...pendingFields('transfer') }
+    const fields = { ...amountInfo, fee: feeInfo ? feeInfo.amount : rawFee, originalFee: rawFee, fromId, toId, date: get('date'), note: get('note'), attachment: attachmentField(), ...pendingFields('transfer') }
     if (!fields.amount) { toast('Enter an amount'); return }
     if (id) store.updateTransaction('transfer', id, fields)
     else store.addTransfer(fields)
@@ -4441,7 +4549,8 @@ document.addEventListener('submit', (event) => {
       walletId: get('walletId'),
       date: get('date'),
       time: get('time'),
-      expectedDate: get('expectedDate')
+      expectedDate: get('expectedDate'),
+      attachment: attachmentField()
     }
     if (linked) {
       const parent = fields.parentId ? store.findDebt(fields.parentId) : null

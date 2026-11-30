@@ -2076,7 +2076,7 @@ export const store = {
   addIncome(fields) {
     const dates = recurringDates(fields)
     const repeatGroupId = fields.repeat && fields.repeat !== 'none' ? uid('rp') : ''
-    const made = dates.map((date) => normalizeIncome({ ...fields, repeatGroupId, date, name: fields.name || sourceName(fields.sourceId) || 'Income' }))
+    const made = dates.map((date, index) => normalizeIncome({ ...fields, repeatGroupId, date, attachment: index === 0 ? fields.attachment : null, name: fields.name || sourceName(fields.sourceId) || 'Income' }))
     state.incomes.push(...made)
     made.forEach((rec) => ensureWalletCurrency(rec.walletId, rec.currency))
     made.forEach((rec) => stampBalanceAfter(rec, 'income'))
@@ -2086,7 +2086,7 @@ export const store = {
   addExpense(fields) {
     const dates = recurringDates(fields)
     const repeatGroupId = fields.repeat && fields.repeat !== 'none' ? uid('rp') : ''
-    const made = dates.map((date) => normalizeExpense({ ...fields, repeatGroupId, date, name: fields.name || categoryName(fields.categoryId) || 'Expense' }))
+    const made = dates.map((date, index) => normalizeExpense({ ...fields, repeatGroupId, date, attachment: index === 0 ? fields.attachment : null, name: fields.name || categoryName(fields.categoryId) || 'Expense' }))
     state.expenses.push(...made)
     made.forEach((rec) => ensureWalletCurrency(rec.walletId, rec.currency))
     made.forEach((rec) => stampBalanceAfter(rec, 'expense'))
