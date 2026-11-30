@@ -218,8 +218,6 @@ let suppressPop = false
 let tutorialOverlay = null
 let tutorialIndex = -1
 
-const TUTORIAL_STEPS = [
-
 function pushOverlay() {
   try {
     history.pushState({ pcf: 'overlay' }, '')
