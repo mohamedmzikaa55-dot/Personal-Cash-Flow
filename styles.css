@@ -1,51 +1,65 @@
 :root {
-  /* Dark green-black theme from the UI gallery: near-black green surfaces, a
-     muted emerald accent, soft elevation and a gradient brand ramp. */
-  --bg: #020705;
-  --bg-2: #05110b;
-  --card: #091710;
-  --card-2: #0d2118;
-  --glass: rgba(13, 33, 24, 0.62);
-  --line: rgba(255, 255, 255, 0.07);
-  --line-strong: rgba(255, 255, 255, 0.13);
-  --line-accent: rgba(67, 207, 148, 0.34);
-  --text: #eef7f1;
-  --muted: #8ba294;
-  --faint: #6e8377;
-  --accent: #43cf94;
-  --accent-2: #16865e;
-  --accent-strong: #55d6a0;
-  --accent-soft: rgba(67, 207, 148, 0.12);
-  --grad-a: #55d6a0;
-  --grad-b: #16865e;
-  /* Ink for text and icons sitting on the accent gradient. */
-  --on-accent: #032b1e;
-  /* Fixed dark ink for the always-bright decorative swatch gradient. */
-  --swatch-ink: #04211a;
-  /* Amber is kept for "pending" and "at the limit" states. */
-  --gold: #d6b779;
-  --gold-2: #a88143;
-  --gold-soft: rgba(214, 183, 121, 0.12);
-  --green: #57c99a;
-  --green-soft: rgba(87, 201, 154, 0.12);
-  --red: #df817b;
-  --red-soft: rgba(223, 129, 123, 0.12);
-  --blue: #88aeda;
-  --blue-soft: rgba(136, 174, 218, 0.12);
-  --purple: #a697cc;
-  --purple-soft: rgba(166, 151, 204, 0.12);
+  /* Obsidian Ledger — deep midnight slate canvas with mint controls,
+     emerald inflows, coral outflows and indigo transfers. */
+  --bg: #0c1324;
+  --bg-2: #151b2d;
+  --card: #191f31;
+  --card-2: #23293c;
+  --glass: rgba(25, 31, 49, 0.9);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.18);
+  --line-accent: rgba(123, 208, 255, 0.4);
+  --text: #dce1fb;
+  --muted: #94a3b8;
+  --faint: #64748b;
+  --accent: #4edea3;
+  --accent-2: #10b981;
+  --accent-strong: #6ffbbe;
+  --accent-soft: rgba(78, 222, 163, 0.14);
+  --grad-a: #4edea3;
+  --grad-b: #10b981;
+  --on-accent: #003824;
+  --swatch-ink: #020617;
+  --gold: #f59e0b;
+  --gold-2: #b45309;
+  --gold-soft: rgba(245, 158, 11, 0.14);
+  --green: #10b981;
+  --green-soft: rgba(16, 185, 129, 0.14);
+  --red: #f43f5e;
+  --red-soft: rgba(244, 63, 94, 0.14);
+  --blue: #7bd0ff;
+  --blue-soft: rgba(123, 208, 255, 0.15);
+  --purple: #6366f1;
+  --purple-soft: rgba(99, 102, 241, 0.14);
+  --surface-lowest: #070d1f;
+  --surface-low: #151b2d;
+  --surface: #191f31;
+  --surface-high: #23293c;
+  --surface-highest: #2e3447;
+  --slate-50: #f8fafc;
+  --slate-200: #e2e8f0;
+  --slate-400: #94a3b8;
+  --slate-500: #64748b;
+  --primary: #4edea3;
+  --on-primary: #003824;
+  --cash-in: #10b981;
+  --cash-out: #f43f5e;
+  --transfer: #6366f1;
+  --amber: #f59e0b;
+  --tertiary: #7bd0ff;
+  --focus: #38bdf8;
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
-  --shadow-soft: 0 2px 8px rgba(0, 0, 0, 0.35);
-  --shadow: 0 28px 70px -24px rgba(0, 0, 0, 0.82);
-  --shadow-lg: 0 50px 110px -40px rgba(0, 0, 0, 0.9);
-  --glow: 0 16px 42px -20px rgba(53, 169, 119, 0.34);
-  --scrim: rgba(2, 11, 7, 0.7);
-  --radius: 22px;
-  --shell: 560px;
-  --tabbar-bg: rgba(5, 17, 11, 0.82);
-  --topbar-bg: rgba(2, 7, 5, 0.82);
+  --shadow-soft: 0 4px 20px -2px rgba(0, 0, 0, 0.5);
+  --shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.65);
+  --shadow-lg: 0 -8px 36px rgba(0, 0, 0, 0.8);
+  --glow: 0 8px 24px rgba(78, 222, 163, 0.35);
+  --scrim: rgba(2, 6, 23, 0.72);
+  --radius: 12px;
+  --shell: 620px;
+  --tabbar-bg: rgba(15, 23, 42, 0.9);
+  --topbar-bg: rgba(12, 19, 36, 0.85);
   --press: rgba(255, 255, 255, 0.04);
-  --lift: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --lift: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
@@ -53,44 +67,62 @@
 }
 
 :root[data-theme='light'] {
-  --bg: #eef5f1;
-  --bg-2: #f7fbf9;
+  --bg: #f1f5fb;
+  --bg-2: #e4eaf4;
   --card: #ffffff;
-  --card-2: #e6f1ec;
-  --glass: rgba(255, 255, 255, 0.7);
-  --line: rgba(8, 34, 24, 0.09);
-  --line-strong: rgba(8, 34, 24, 0.16);
-  --line-accent: rgba(10, 156, 99, 0.35);
-  --text: #07160f;
-  --muted: #557268;
-  --faint: #5a7268;
-  --accent: #08794d;
-  --accent-2: #067a4c;
-  --accent-strong: #0a8050;
-  --accent-soft: rgba(8, 121, 77, 0.1);
-  --grad-a: #0a8050;
-  --grad-b: #067a4c;
+  --card-2: #e9eef7;
+  --glass: rgba(255, 255, 255, 0.86);
+  --line: rgba(15, 23, 42, 0.08);
+  --line-strong: rgba(15, 23, 42, 0.16);
+  --line-accent: rgba(14, 148, 109, 0.4);
+  --text: #0f172a;
+  --muted: #64748b;
+  --faint: #94a3b8;
+  --accent: #0f9d76;
+  --accent-2: #10b981;
+  --accent-strong: #0b8a68;
+  --accent-soft: rgba(15, 157, 118, 0.1);
+  --grad-a: #0f9d76;
+  --grad-b: #0b8a68;
   --on-accent: #ffffff;
-  --gold: #8a5f13;
-  --gold-2: #6f4c0e;
-  --gold-soft: rgba(138, 95, 19, 0.12);
-  --green: #067a4c;
-  --green-soft: rgba(6, 122, 76, 0.1);
-  --red: #c62f42;
-  --red-soft: rgba(198, 47, 66, 0.1);
-  --blue: #2f6fd0;
-  --blue-soft: rgba(47, 111, 208, 0.1);
-  --purple: #6d4fe0;
-  --purple-soft: rgba(109, 79, 224, 0.1);
-  --shadow-sm: 0 2px 8px rgba(12, 40, 29, 0.08);
-  --shadow-soft: 0 2px 8px rgba(12, 40, 29, 0.08);
-  --shadow: 0 26px 60px -26px rgba(12, 40, 29, 0.28);
-  --shadow-lg: 0 46px 96px -38px rgba(12, 40, 29, 0.34);
-  --glow: 0 16px 40px -18px rgba(10, 156, 99, 0.32);
-  --scrim: rgba(11, 40, 29, 0.45);
-  --tabbar-bg: rgba(255, 255, 255, 0.8);
-  --topbar-bg: rgba(238, 245, 241, 0.85);
-  --press: rgba(8, 34, 24, 0.04);
+  --swatch-ink: #ffffff;
+  --gold: #b45309;
+  --gold-2: #92400e;
+  --gold-soft: rgba(180, 83, 9, 0.12);
+  --green: #0f9d76;
+  --green-soft: rgba(15, 157, 118, 0.1);
+  --red: #e11d48;
+  --red-soft: rgba(225, 29, 72, 0.1);
+  --blue: #0284c7;
+  --blue-soft: rgba(2, 132, 199, 0.1);
+  --purple: #4f46e5;
+  --purple-soft: rgba(79, 70, 229, 0.1);
+  --surface-lowest: #f8fafc;
+  --surface-low: #f1f5fb;
+  --surface: #ffffff;
+  --surface-high: #e9eef7;
+  --surface-highest: #dce3ef;
+  --slate-50: #0f172a;
+  --slate-200: #1e293b;
+  --slate-400: #64748b;
+  --slate-500: #94a3b8;
+  --primary: #0f9d76;
+  --on-primary: #ffffff;
+  --cash-in: #0f9d76;
+  --cash-out: #e11d48;
+  --transfer: #4f46e5;
+  --amber: #b45309;
+  --tertiary: #0284c7;
+  --focus: #0284c7;
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
+  --shadow-soft: 0 4px 20px -2px rgba(15, 23, 42, 0.1);
+  --shadow: 0 12px 32px -4px rgba(15, 23, 42, 0.18);
+  --shadow-lg: 0 -8px 36px rgba(15, 23, 42, 0.16);
+  --glow: 0 8px 24px rgba(15, 157, 118, 0.28);
+  --scrim: rgba(15, 23, 42, 0.45);
+  --tabbar-bg: rgba(255, 255, 255, 0.9);
+  --topbar-bg: rgba(241, 245, 251, 0.9);
+  --press: rgba(15, 23, 42, 0.04);
   --lift: inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 
@@ -126,12 +158,9 @@ body {
   margin: 0;
   min-height: 100%;
   height: 100%;
-  /* The canvas carries the base colour (from html); the body stays transparent
-     so the ambient glow and grain layers below show through. */
-  background: transparent;
+  background: var(--bg);
   color: var(--text);
-  font-family: Outfit, system-ui, sans-serif;
-  font-feature-settings: 'ss01', 'cv01';
+  font-family: Geist, system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   -webkit-text-size-adjust: 100%;
@@ -141,41 +170,48 @@ body {
   transition: background 0.35s ease, color 0.35s ease;
 }
 
-/* Ambient premium glow field, as in the UI gallery. */
-body::before {
+/* Obsidian Ledger uses a flat canvas; the glow lives inside the hero. */
+.hero::before,
+.hero::after {
   content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -2;
+  position: absolute;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  filter: blur(48px);
   pointer-events: none;
-  background:
-    radial-gradient(760px 520px at 88% -8%, rgba(67, 207, 148, 0.11), transparent 62%),
-    radial-gradient(680px 480px at 4% 8%, rgba(214, 183, 121, 0.045), transparent 60%),
-    radial-gradient(900px 700px at 50% 120%, rgba(22, 134, 94, 0.07), transparent 65%),
-    var(--bg);
+  z-index: 0;
 }
 
-/* Fine grain for a tactile, premium surface. */
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  opacity: 0.035;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+.hero::before {
+  top: -70px;
+  right: -40px;
+  background: rgba(16, 185, 129, 0.12);
 }
 
-:root[data-theme='light'] body::before {
-  background:
-    radial-gradient(760px 520px at 88% -8%, rgba(10, 156, 99, 0.1), transparent 62%),
-    radial-gradient(900px 700px at 50% 120%, rgba(6, 122, 76, 0.06), transparent 65%),
-    var(--bg);
+.hero::after {
+  bottom: -90px;
+  left: -60px;
+  background: rgba(123, 208, 255, 0.1);
 }
 
-:root[data-theme='light'] body::after {
-  opacity: 0.022;
+.mono,
+.money-preview,
+.tile-figure,
+.amount,
+.tx-snapshot,
+.tx-snapshot-chip,
+.balance-chip {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.label-caps {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 body.modal-open {
@@ -714,32 +750,36 @@ h2 svg {
   animation: rise 0.32s ease both;
 }
 
-/* Soft brand glow pooled in the top-left corner, as in the gallery. */
+/* Local glow inside the hero, as in the Obsidian Ledger prototype. */
 .hero::before {
   content: '';
   position: absolute;
-  top: -40%;
-  left: -10%;
-  width: 70%;
-  height: 130%;
-  background: radial-gradient(closest-side, rgba(62, 224, 160, 0.22), transparent);
+  width: 180px;
+  height: 180px;
+  top: -70px;
+  right: -40px;
+  border-radius: 50%;
+  filter: blur(48px);
+  background: rgba(16, 185, 129, 0.12);
   pointer-events: none;
-}
-
-:root[data-theme='light'] .hero::before {
-  background: radial-gradient(closest-side, rgba(10, 156, 99, 0.16), transparent);
-}
-
-.hero > * {
-  position: relative;
 }
 
 .hero::after {
   content: '';
   position: absolute;
-  inset: 0 0 auto 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(62, 224, 160, 0.8), transparent);
+  width: 180px;
+  height: 180px;
+  bottom: -90px;
+  left: -60px;
+  border-radius: 50%;
+  filter: blur(48px);
+  background: rgba(123, 208, 255, 0.1);
+  pointer-events: none;
+}
+
+.hero > * {
+  position: relative;
+  z-index: 1;
 }
 
 .hero .label {
@@ -2498,6 +2538,445 @@ label,
   color: var(--muted);
   padding-bottom: 6px;
 }
+
+/* ---------- Obsidian Ledger component skin ---------- */
+
+.card,
+.tile,
+.item,
+.wallet-card,
+.budget-row,
+.hero {
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--lift), var(--shadow-soft);
+}
+
+.hero {
+  background: linear-gradient(160deg, var(--surface-high), var(--surface) 60%);
+  border-radius: 12px;
+}
+
+.hero .label {
+  color: var(--slate-400);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.month-nav {
+  background: var(--surface-low);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 6px;
+  gap: 6px;
+}
+
+.hero-tiles .tile {
+  background: var(--surface-lowest);
+  border-color: var(--line);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.hero-tiles .tile-label {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--slate-400);
+}
+
+.tile-figure,
+.money-preview .major {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--slate-50);
+}
+
+.money-preview .currency {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  color: var(--muted);
+}
+
+.badge {
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+}
+
+.badge.green {
+  background: var(--green-soft);
+  color: var(--cash-in);
+  border-color: rgba(16, 185, 129, 0.28);
+}
+
+.badge.red {
+  background: var(--red-soft);
+  color: var(--cash-out);
+  border-color: rgba(244, 63, 94, 0.28);
+}
+
+.badge.gold {
+  background: var(--gold-soft);
+  color: var(--amber);
+  border-color: rgba(245, 158, 11, 0.28);
+}
+
+.chip {
+  border-radius: 999px;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+.chip.on {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+button,
+.primary-btn,
+.ghost-btn {
+  font-family: Geist, system-ui, sans-serif;
+}
+
+.primary-btn {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-radius: 12px;
+  font-weight: 600;
+  box-shadow: 0 10px 20px rgba(78, 222, 163, 0.2);
+}
+
+.primary-btn:active {
+  transform: scale(0.98);
+  box-shadow: 0 0 16px rgba(78, 222, 163, 0.35);
+}
+
+.ghost-btn {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  color: var(--slate-200);
+  border-radius: 12px;
+}
+
+input,
+textarea,
+select {
+  background: rgba(2, 6, 23, 0.6);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--slate-50);
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+}
+
+.amount.pos,
+.pos {
+  color: var(--cash-in);
+}
+
+.amount.neg,
+.neg {
+  color: var(--cash-out);
+}
+
+.amount.transfer {
+  color: var(--purple);
+}
+
+.tabbar {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transform: none;
+  width: 100%;
+  max-width: none;
+  height: 64px;
+  padding: 0 4px var(--safe-bottom);
+  border: 0;
+  border-radius: 0;
+  background: rgba(15, 23, 42, 0.9);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.5);
+  gap: 0;
+}
+
+.tab {
+  min-width: 0;
+  padding: 6px 0 4px;
+  gap: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--slate-500);
+  border-radius: 0;
+}
+
+.tab.active {
+  background: transparent;
+  color: var(--primary);
+}
+
+.tab svg {
+  width: 21px;
+  height: 21px;
+}
+
+.tab.active svg {
+  filter: drop-shadow(0 0 4px rgba(78, 222, 163, 0.5));
+}
+
+.fab {
+  left: 50%;
+  right: auto;
+  bottom: calc(64px + var(--safe-bottom) + 8px);
+  transform: translateX(-50%);
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: var(--glow);
+}
+
+.fab svg {
+  width: 28px;
+  height: 28px;
+}
+
+.fab:active {
+  transform: translateX(-50%) scale(0.95);
+}
+
+.sheet {
+  background: rgba(15, 23, 42, 0.98);
+  border-color: rgba(255, 255, 255, 0.16);
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -8px 36px rgba(0, 0, 0, 0.8);
+}
+
+.tx-snapshot,
+.tx-snapshot-chip {
+  background: rgba(7, 13, 31, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  padding: 6px 10px;
+  color: var(--slate-200);
+  font-size: 11px;
+}
+
+.field-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--slate-400);
+}
+
+.amount-field {
+  background: rgba(7, 13, 31, 0.8);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 6px;
+}
+
+.amount-field input {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 22px;
+  font-weight: 700;
+  text-align: right;
+  min-height: 42px;
+}
+
+.amount-field input:focus {
+  border: 0;
+  box-shadow: none;
+}
+
+.amount-field .amount-currency {
+  background: rgba(35, 41, 60, 0.9);
+  border-radius: 8px;
+}
+
+.entry-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--slate-400);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.entry-divider::before,
+.entry-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.entry-divider span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-high);
+}
+
+.tx-card {
+  display: block;
+  padding: 14px;
+}
+
+.tx-card-top {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.tx-card-top .avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+
+.tx-card-top .avatar svg {
+  width: 22px;
+  height: 22px;
+}
+
+.tx-card .title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--slate-50);
+}
+
+.tx-card .meta {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.tx-card .amount {
+  font-size: 17px;
+  text-align: right;
+}
+
+.tx-card-note {
+  margin: 8px 0 6px;
+  font-size: 11px;
+  color: var(--slate-400);
+}
+
+.tx-card .badge.kind-income {
+  background: var(--green-soft);
+  color: var(--cash-in);
+}
+
+.tx-card .badge.kind-expense {
+  background: var(--red-soft);
+  color: var(--cash-out);
+}
+
+.tx-card .badge.kind-transfer {
+  background: var(--purple-soft);
+  color: var(--tertiary);
+}
+
+.tx-snapshot-chip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.tx-snapshot-chip .badge {
+  font-size: 9px;
+  color: var(--slate-400);
+  background: transparent;
+  border-color: var(--line);
+}
+
+.tx-group {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.tx-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+  color: var(--primary);
+}
+
+.tx-group-head .mono {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.choose-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.choose-grid .choose-item {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-low);
+  padding: 14px;
+  gap: 10px;
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.choose-grid .choose-item:hover {
+  background: var(--surface-high);
+}
+
+.choose-grid .choose-item:active {
+  transform: scale(0.98);
+}
+
+.choose-grid .choose-wide {
+  grid-column: 1 / -1;
+}
+
+.choose-grid .choose-body b {
+  font-size: 15px;
+  color: var(--slate-50);
+  font-weight: 600;
+}
+
+.choose-grid .choose-body .muted {
+  font-size: 11px;
+}
+
+.pager-controls .ghost-btn:disabled {
+  opacity: 0.4;
+}
+
 
 .legend {
   display: flex;

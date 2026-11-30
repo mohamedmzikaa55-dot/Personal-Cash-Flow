@@ -287,7 +287,11 @@ function snapshotLine(tx, walletId) {
     bits = [money(tx.balanceAfter)]
   }
   if (!bits.length) return ''
-  return `<div class="tx-snapshot" title="Frozen when this transaction was saved">Snapshot <span class="mono">${escapeHtml(bits.join(' · '))}</span></div>`
+  return `
+    <div class="tx-snapshot-chip" title="Frozen when this transaction was saved">
+      <span>Snapshot: <span class="mono">${escapeHtml(bits.join(' · '))}</span> after</span>
+      <span class="badge">${tx.kind === 'transfer' ? 'Transfer frozen' : 'Locked'}</span>
+    </div>`
 }
 
 // Short summary put in a transaction row's meta line.
@@ -1018,37 +1022,51 @@ function txRow(tx, walletId) {
   let title = ''
   let meta = ''
   let amount = ''
+  let badge = ''
+  let note = ''
   if (tx.kind === 'income') {
     avatar = `<span class="avatar income">${icon('up')}</span>`
-    title = `${escapeHtml(tx.name)}${tx.pending ? ' <span class="badge gold">Pending</span>' : ''}`
-    meta = `${escapeHtml(store.sourceName(tx.sourceId) || 'Income')} · ${escapeHtml(store.walletName(tx.walletId) || 'No wallet')} · ${store.formatDate(tx.date)}${tx.time ? ' · ' + tx.time : ''}${itemsSummary(tx)}`
+    title = escapeHtml(tx.name)
+    badge = '<span class="badge kind-income">Income</span>'
+    meta = `${escapeHtml(store.sourceName(tx.sourceId) || 'Income')} · ${escapeHtml(store.walletName(tx.walletId) || 'No wallet')}`
     amount = `<div class="amount pos mono" ${tx.pending ? 'style="opacity:.55"' : ''}>+${amountLabel(tx)}${amountMainLine(tx)}</div>`
+    note = `${tx.time ? `${tx.time} · ` : ''}${store.formatDate(tx.date)}${itemsSummary(tx)}`
   } else if (tx.kind === 'expense') {
     avatar = `<span class="avatar expense">${icon('down')}</span>`
-    title = `${escapeHtml(tx.name)}${tx.pending ? ' <span class="badge gold">Pending</span>' : ''}`
-    meta = `${escapeHtml(store.categoryName(tx.categoryId) || 'Uncategorised')} · ${escapeHtml(store.walletName(tx.walletId) || 'No wallet')} · ${store.formatDate(tx.date)}${tx.time ? ' · ' + tx.time : ''}${itemsSummary(tx)}`
+    title = escapeHtml(tx.name)
+    badge = '<span class="badge kind-expense">Expense</span>'
+    meta = `${escapeHtml(store.categoryName(tx.categoryId) || 'Uncategorised')} · ${escapeHtml(store.walletName(tx.walletId) || 'No wallet')}`
     amount = `<div class="amount neg mono" ${tx.pending ? 'style="opacity:.55"' : ''}>-${amountLabel(tx)}${amountMainLine(tx)}</div>`
+    note = `${tx.time ? `${tx.time} · ` : ''}${store.formatDate(tx.date)}${itemsSummary(tx)}`
   } else if (tx.kind === 'debt') {
     const info = debtTypeInfo(tx.direction)
     avatar = `<span class="avatar ${info.avatar}">${icon(info.glyph)}</span>`
-    title = `${escapeHtml(tx.name || tx.person)} <span class="badge ${info.badge}">${info.label}</span>`
-    meta = `${escapeHtml(tx.person)} · ${escapeHtml(store.walletName(tx.walletId) || 'No wallet')} · ${store.formatDate(tx.date)}${tx.time ? ' · ' + tx.time : ''}`
+    title = escapeHtml(tx.name || tx.person)
+    badge = `<span class="badge ${info.badge}">${info.label}</span>`
+    meta = `${escapeHtml(tx.person)} · ${escapeHtml(store.walletName(tx.walletId) || 'No wallet')}`
     amount = `<div class="amount ${info.sign} mono">${info.sign === 'pos' ? '+' : '-'}${amountLabel(tx)}${amountMainLine(tx)}</div>`
+    note = `${store.formatDate(tx.date)}${tx.time ? ` · ${tx.time}` : ''}`
   } else {
     avatar = `<span class="avatar transfer">${icon('transfer')}</span>`
-    title = `Transfer${tx.pending ? ' <span class="badge gold">Pending</span>' : ''}`
-    meta = `${escapeHtml(store.walletName(tx.fromId) || '?')} → ${escapeHtml(store.walletName(tx.toId) || '?')} · ${store.formatDate(tx.date)}${tx.time ? ' · ' + tx.time : ''}${tx.releasedDate ? ` · released ${store.formatDate(tx.releasedDate)}` : ''}${tx.fee ? ` · fee ${hasForeignAmount(tx) ? `${plainMoney(tx.originalFee)} ${escapeHtml(tx.currency)}` : money(tx.fee)}` : ''}`
+    title = 'Transfer'
+    badge = '<span class="badge kind-transfer">Transfer</span>'
+    meta = `${escapeHtml(store.walletName(tx.fromId) || '?')} → ${escapeHtml(store.walletName(tx.toId) || '?')}`
     amount = `<div class="amount mono" ${tx.pending ? 'style="opacity:.55"' : ''}>${amountLabel(tx)}${amountMainLine(tx)}</div>`
+    note = `${store.formatDate(tx.date)}${tx.time ? ` · ${tx.time}` : ''}${tx.releasedDate ? ` · released ${store.formatDate(tx.releasedDate)}` : ''}${tx.fee ? ` · fee ${hasForeignAmount(tx) ? `${plainMoney(tx.originalFee)} ${escapeHtml(tx.currency)}` : money(tx.fee)}` : ''}`
   }
+  const pendingBadge = tx.pending ? ' <span class="badge gold">Pending</span>' : ''
   return `
-    <article class="item" data-action="${tx.kind === 'debt' ? 'edit-debt' : 'edit-transaction'}" data-kind="${tx.kind}" data-id="${tx.id}">
-      ${avatar}
-      <div class="body">
-        <div class="title">${title}</div>
-        <div class="meta">${meta}</div>
-        ${snapshotLine(tx, walletId)}
+    <article class="item tx-card" data-action="${tx.kind === 'debt' ? 'edit-debt' : 'edit-transaction'}" data-kind="${tx.kind}" data-id="${tx.id}">
+      <div class="tx-card-top">
+        ${avatar}
+        <div class="body">
+          <div class="title">${title}${badge}${pendingBadge}</div>
+          <div class="meta">${meta}</div>
+        </div>
+        ${amount}
       </div>
-      ${amount}
+      <div class="tx-card-note">${escapeHtml(note)}</div>
+      ${snapshotLine(tx, walletId)}
     </article>
   `
 }
@@ -1232,6 +1250,15 @@ function txSummaryHtml() {
   `
 }
 
+function txDateLabel(key) {
+  const today = store.todayISO()
+  const d = new Date(`${today}T00:00:00`)
+  d.setDate(d.getDate() - 1)
+  const yesterday = store.todayISO(d)
+  const prefix = key === today ? 'Today' : key === yesterday ? 'Yesterday' : ''
+  return `${prefix ? `${prefix} — ` : ''}${store.formatDate(key)}`
+}
+
 function txListHtml() {
   const all = visibleTransactions()
   if (!all.length) {
@@ -1243,7 +1270,27 @@ function txListHtml() {
   }
   const pages = Math.max(1, Math.ceil(all.length / TX_PAGE_SIZE))
   txPage = Math.min(Math.max(1, txPage), pages)
-  return all.slice((txPage - 1) * TX_PAGE_SIZE, txPage * TX_PAGE_SIZE).map(txRow).join('')
+  const page = all.slice((txPage - 1) * TX_PAGE_SIZE, txPage * TX_PAGE_SIZE)
+  const groups = []
+  page.forEach((t) => {
+    const key = t.effDate || t.date
+    let group = groups.find((g) => g.key === key)
+    if (!group) {
+      group = { key, rows: [], net: 0 }
+      groups.push(group)
+    }
+    group.rows.push(t)
+    if (t.kind === 'income') group.net += t.amount
+    else if (t.kind === 'expense') group.net -= t.amount
+  })
+  return groups.map((g) => `
+    <div class="tx-group">
+      <div class="tx-group-head">
+        <span class="label-caps">${escapeHtml(txDateLabel(g.key))}</span>
+        <span class="mono">${g.net >= 0 ? '+' : '−'}${money(Math.abs(g.net))} net</span>
+      </div>
+      ${g.rows.map(txRow).join('')}
+    </div>`).join('')
 }
 
 // Pager below the list. The select lets you jump straight to a page.
@@ -2683,6 +2730,7 @@ function amountFieldHtml(rec) {
 // only appears when the chosen currency has no saved rate yet.
 function amountCurrencyExtraHtml(rec, kind) {
   return `
+    <div class="entry-divider"><span>Entry details</span></div>
     <p class="muted tight amount-currency-note" data-amount-note style="margin-top:-2px"></p>
     <label data-rate-wrap style="display:none"><span data-rate-label>Rate</span><input name="rate" type="number" step="0.0001" min="0" inputmode="decimal" placeholder="0.0000" /></label>
     ${balanceAfterFormHtml(rec, kind)}
@@ -2774,31 +2822,26 @@ function renderModal() {
           <div class="handle"></div>
           <h2>Add to cash flow</h2>
           <p class="muted tight" style="margin-top:4px">Pick what you want to record.</p>
-          <div class="choose-list">
+          <div class="choose-list choose-grid">
             <button class="choose-item" data-action="open-income">
               <span class="avatar income">${icon('up')}</span>
               <span class="choose-body"><b>Income</b><span class="muted">Money coming in</span></span>
-              ${icon('right')}
             </button>
             <button class="choose-item" data-action="open-expense">
               <span class="avatar expense">${icon('down')}</span>
               <span class="choose-body"><b>Expense</b><span class="muted">Money going out</span></span>
-              ${icon('right')}
             </button>
             <button class="choose-item" data-action="open-transfer">
               <span class="avatar transfer">${icon('transfer')}</span>
               <span class="choose-body"><b>Transfer</b><span class="muted">Move between wallets</span></span>
-              ${icon('right')}
             </button>
             <button class="choose-item" data-action="open-debt">
               <span class="avatar debt">${icon('person')}</span>
               <span class="choose-body"><b>Debt</b><span class="muted">Lend, collect, borrow or return</span></span>
-              ${icon('right')}
             </button>
-            <button class="choose-item" data-action="new-goal">
+            <button class="choose-item choose-wide" data-action="new-goal">
               <span class="avatar goal">${icon('target')}</span>
-              <span class="choose-body"><b>Goal</b><span class="muted">A monthly spending limit</span></span>
-              ${icon('right')}
+              <span class="choose-body"><b>Spending Goal</b><span class="muted">A monthly spending limit</span></span>
             </button>
           </div>
           <div class="form-actions">
