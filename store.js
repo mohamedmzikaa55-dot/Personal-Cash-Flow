@@ -112,6 +112,27 @@ function uid(prefix) {
   return `${prefix || 'id'}_${Date.now().toString(36)}${_seq.toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`
 }
 
+// An optional attachment on a transaction. `data` is a data URL. Images are
+// re-encoded to WebP before saving; PDFs are stored as-is. Old records have no
+// attachment (null).
+function normalizeAttachment(value) {
+  if (value == null || value === '') return null
+  let att = value
+  if (typeof value === 'string') {
+    try { att = JSON.parse(value) } catch { return null }
+  }
+  if (!att || typeof att !== 'object') return null
+  const kind = att.kind === 'pdf' ? 'pdf' : 'image'
+  const data = String(att.data == null ? '' : att.data)
+  if (!data) return null
+  return {
+    kind,
+    name: str(att.name, 120) || 'attachment',
+    mime: str(att.mime, 80) || (kind === 'pdf' ? 'application/pdf' : 'image/webp'),
+    data
+  }
+}
+
 function str(value, max) {
   return String(value == null ? '' : value).trim().slice(0, max || 200)
 }
@@ -404,6 +425,7 @@ function baseRecord(rec) {
     ...moneyFields(rec),
     // Main-currency wallet balance captured the moment this record was saved.
     balanceAfter: storedBalance(rec.balanceAfter),
+    attachment: normalizeAttachment(rec.attachment),
     items: normalizeItems(rec.items),
     date: isValidISO(rec.date) ? rec.date : todayISO(),
     time: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(rec.time || '')) ? rec.time : nowTime(),
@@ -494,6 +516,7 @@ function normalizeTransfer(rec) {
     // in `to`, after the amount and the fee were applied.
     fromBalanceAfter: storedBalance(rec.fromBalanceAfter),
     toBalanceAfter: storedBalance(rec.toBalanceAfter),
+    attachment: normalizeAttachment(rec.attachment),
     date: isValidISO(rec.date) ? rec.date : todayISO(),
     time: /^([01]\d|2[0-3]):[0-5]\d$/.test(String(rec.time || '')) ? rec.time : nowTime(),
     note: str(rec.note, 400),
@@ -562,6 +585,7 @@ function normalizeDebt(debt) {
     expectedDate: isValidISO(debt.expectedDate) ? debt.expectedDate : '',
     property: Boolean(debt.property),
     note: str(debt.note, 300),
+    attachment: normalizeAttachment(debt.attachment),
     settled: debt.settled === true
   }
 }

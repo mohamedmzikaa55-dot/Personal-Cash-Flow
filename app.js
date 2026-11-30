@@ -569,6 +569,119 @@ function chipPickerHtml(list, selected, name, label, glyph) {
     </div>`
 }
 
+// Optional attachment on a transaction: an image or PDF. Images are compressed
+// and re-encoded to WebP before saving; shown lazily.
+function attachmentFieldHtml(rec) {
+  const att = (rec && rec.attachment) || null
+  const json = att ? JSON.stringify(att) : ''
+  return `
+    <div class="attachment-field" data-attachment-section>
+      <span class="field-label">Attachment (optional)</span>
+      <div class="attachment-controls">
+        <input type="file" data-attachment-input accept="image/*,application/pdf" aria-label="Add image or PDF" />
+        <button type="button" class="ghost-btn compact" data-action="attachment-clear" ${att ? '' : 'hidden'}>Remove</button>
+      </div>
+      <input type="hidden" name="attachmentJson" value="${escapeHtml(json)}" data-attachment-json />
+      <p class="muted tight" data-attachment-note style="margin-top:4px">${att ? escapeHtml(att.name + ' · ' + (att.kind === 'pdf' ? 'PDF' : 'image (WebP)')) : 'Add an image or PDF. Images are compressed to WebP.'}</p>
+      <div data-attachment-preview>${attachmentPreviewHtml(att)}</div>
+    </div>`
+}
+
+function attachmentPreviewHtml(att) {
+  if (!att || !att.data) return ''
+  if (att.kind === 'pdf') return `<a class="tx-attachment-pdf" href="${escapeHtml(att.data)}" target="_blank" rel="noopener">📎 ${escapeHtml(att.name || 'document.pdf')}</a>`
+  return `<img class="tx-attachment-img" loading="lazy" src="${escapeHtml(att.data)}" alt="${escapeHtml(att.name || 'attachment')}" />`
+}
+
+function attachmentLine(tx) {
+  const att = tx && tx.attachment
+  if (!att || !att.data) return ''
+  const inner = att.kind === 'pdf'
+    ? `<a class="tx-attachment-pdf" href="${escapeHtml(att.data)}" target="_blank" rel="noopener" data-action="view-attachment">📎 ${escapeHtml(att.name || 'document.pdf')}</a>`
+    : `<a class="tx-attachment-link" href="${escapeHtml(att.data)}" target="_blank" rel="noopener" data-action="view-attachment"><img class="tx-attachment-img" loading="lazy" src="${escapeHtml(att.data)}" alt="${escapeHtml(att.name || 'attachment')}" /></a>`
+  return `<div class="tx-attachment">${inner}</div>`
+}
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = reject
+    reader.readAsDataURL(file)
+  })
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = reject
+    img.src = src
+  })
+}
+
+// Read an image / PDF, compress images and re-encode them as WebP. Returns a
+// normalized attachment or null.
+async function processAttachmentFile(file) {
+  if (!file) return null
+  if (file.type === 'application/pdf') {
+    const data = await fileToDataUrl(file)
+    return { kind: 'pdf', name: file.name, mime: 'application/pdf', data }
+  }
+  if (!file.type.startsWith('image/')) return null
+  const original = await fileToDataUrl(file)
+  const img = await loadImage(original)
+  const max = 1600
+  let w = img.width
+  let h = img.height
+  if (w > max || h > max) {
+    const scale = max / Math.max(w, h)
+    w = Math.round(w * scale)
+    h = Math.round(h * scale)
+  }
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, w)
+  canvas.height = Math.max(1, h)
+  const ctx = canvas.getContext('2d')
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  let data = canvas.toDataURL('image/webp', 0.82)
+  if (!data.startsWith('data:image/webp')) data = canvas.toDataURL('image/png')
+  const name = String(file.name || 'image').replace(/\.[^.]+$/, '') + '.webp'
+  return { kind: 'image', name, mime: 'image/webp', data }
+}
+
+function setAttachmentOnField(section, att) {
+  const json = section.querySelector('[data-attachment-json]')
+  const note = section.querySelector('[data-attachment-note]')
+  const preview = section.querySelector('[data-attachment-preview]')
+  const clearBtn = section.querySelector('[data-action="attachment-clear"]')
+  if (json) json.value = att ? JSON.stringify(att) : ''
+  if (note) note.textContent = att ? `${att.name} · ${att.kind === 'pdf' ? 'PDF' : 'image (WebP)'}` : 'Add an image or PDF. Images are compressed to WebP.'
+  if (preview) preview.innerHTML = attachmentPreviewHtml(att)
+  if (clearBtn) clearBtn.hidden = !att
+}
+
+function wireAttachments() {
+  document.querySelectorAll('[data-attachment-input]').forEach((input) => {
+    input.addEventListener('change', async () => {
+      const section = input.closest('[data-attachment-section]')
+      const file = input.files && input.files[0]
+      if (!file) return
+      try {
+        const att = await processAttachmentFile(file)
+        if (att) setAttachmentOnField(section, att)
+        else if (section) {
+          const note = section.querySelector('[data-attachment-note]')
+          if (note) note.textContent = 'Please choose an image or a PDF.'
+        }
+      } catch {
+        const note = section && section.querySelector('[data-attachment-note]')
+        if (note) note.textContent = 'Could not read that file.'
+      }
+    })
+  })
+}
+
 function pendingSwitchHtml(checked, label, hint) {
   return `
     <label class="pending-switch">
@@ -586,6 +699,11 @@ function optionSelect(list, selected, name) {
     <option value="">—</option>
     ${list.map((item) => `<option value="${item.id}" ${item.id === selected ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}
   </select>`
+}
+
+function walletIsZero(id) {
+  if (Math.abs(store.walletBalance(id)) > 0.005) return false
+  return store.walletCurrencies(id).every((c) => Math.abs(store.walletCurrencyBalance(id, c.code)) <= 0.005)
 }
 
 // ---------- screens ----------
@@ -2895,6 +3013,29 @@ function renderModal() {
     `
   }
 
+  if (modal === 'confirm-delete-wallet') {
+    const p = modalPayload || {}
+    return `
+      <div class="modal-backdrop" data-action="close-modal">
+        <form class="sheet" data-form="confirm-delete-wallet" data-id="${escapeHtml(p.id || '')}">
+          <div class="handle"></div>
+          <h2>${icon('warn')} Delete wallet?</h2>
+          <div class="form">
+            <p class="muted tight" style="margin-top:0">Are you sure you want to delete <b>${escapeHtml(p.name || 'this wallet')}</b>? This cannot be undone. Transactions keep pointing at it but show no name.</p>
+            <p class="muted tight">The wallet must be <b>zero</b> before deleting. Current balance: <span class="mono">${money(p.balance || 0)}</span>. Move or settle any remaining money first.</p>
+            <label>Reason for deleting (max 40 letters)
+              <input name="reason" type="text" maxlength="40" required placeholder="e.g. Closed account" autocomplete="off" />
+            </label>
+            <div class="form-actions">
+              <button class="ghost-btn danger" type="submit">Delete wallet</button>
+              <button class="ghost-btn" type="button" data-action="close-modal">Cancel</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    `
+  }
+
   // A destructive confirmation gets its own sheet instead of a native
   // confirm(): the warning reads as part of the app, and the buttons can
   // offer a last-moment backup before anything is thrown away.
@@ -3426,6 +3567,17 @@ document.addEventListener('click', (event) => {
   if (action === 'clear-search') { txSearch = ''; resetTxPage(); render(); return }
   if (action === 'tx-page-prev') { txPage = Math.max(1, txPage - 1); render(); return }
   if (action === 'tx-page-next') { txPage += 1; render(); return }
+  if (action === 'attachment-clear') {
+    const section = actionEl.closest('[data-attachment-section]')
+    if (section) {
+      const input = section.querySelector('[data-attachment-input]')
+      if (input) input.value = ''
+      setAttachmentOnField(section, null)
+    }
+    return
+  }
+  if (action === 'view-attachment') { event.stopPropagation(); return }
+
   if (action === 'pick-chip') {
     const form = actionEl.closest('form')
     const hidden = form && form.querySelector(`input[name="${actionEl.dataset.target}"]`)
@@ -3770,11 +3922,15 @@ document.addEventListener('click', (event) => {
     return
   }
   if (action === 'delete-wallet') {
-    if (!window.confirm('Delete this wallet? Transactions will keep pointing at it but show no name.')) return
-    store.removeWallet(actionEl.dataset.id)
-    toast('Wallet deleted')
-    if (modal) goBack()
-    else { walletDetail = null; render() }
+    const id = actionEl.dataset.id
+    const wallet = store.findWallet(id)
+    if (!wallet) return
+    if (!walletIsZero(id)) {
+      toast('Make the wallet zero before deleting')
+      return
+    }
+    const payload = { id, name: wallet.name, balance: store.walletBalance(id) }
+    openModal('confirm-delete-wallet', payload, Boolean(modal))
     return
   }
   if (action === 'wallet-up') { store.moveWallet(actionEl.dataset.id, -1); render(); return }
@@ -3955,6 +4111,21 @@ document.addEventListener('submit', (event) => {
     return existing && existing.pending
       ? { pending: false, releasedDate: store.todayISO() }
       : { pending: false }
+  }
+
+  if (type === 'confirm-delete-wallet') {
+    const walletId = form.dataset.id || ''
+    const reason = get('reason').trim()
+    if (!reason) { form.dataset.saving = '0'; return }
+    if (reason.length > 40) { form.dataset.saving = '0'; toast('Reason must be 40 letters or fewer'); return }
+    const wallet = store.findWallet(walletId)
+    if (!wallet) { form.dataset.saving = '0'; return }
+    if (!walletIsZero(walletId)) { form.dataset.saving = '0'; toast('Make the wallet zero before deleting'); return }
+    store.removeWallet(walletId)
+    toast(`Wallet deleted: ${reason}`)
+    if (walletDetail === walletId) walletDetail = null
+    goBack()
+    return
   }
 
   if (type === 'wallet') {
