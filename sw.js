@@ -3,15 +3,19 @@
 // when this file's bytes change, and the shell files below are served
 // cache-first from VERSION — so without a bump, "Check for update" compares
 // identical bytes, finds nothing, and keeps serving the cached old files.
-const VERSION = 'pcf-v53'
+const VERSION = 'pcf-v54'
 const CORE = [
   './',
   './index.html',
   './manifest.json',
   './icon.svg',
   './styles.css',
+  './storage.js',
+  './compress.js',
   './store.js',
-  './app.js'
+  './app.js',
+  './vendor/pdfjs/pdf.min.js',
+  './vendor/pdfjs/pdf.worker.min.js'
 ]
 
 self.addEventListener('install', (event) => {

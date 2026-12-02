@@ -4090,3 +4090,54 @@ body.tutorial-open {
   background: var(--surface-low);
 }
 
+
+/* ---------- boot + storage ---------- */
+
+.boot-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 60vh;
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--text-muted, #8b98a9);
+}
+
+.boot-loading p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.boot-spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid rgba(67, 207, 148, 0.22);
+  border-top-color: #43cf94;
+  animation: boot-spin 0.8s linear infinite;
+}
+
+@keyframes boot-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-spinner { animation-duration: 2s; }
+}
+
+.storage-bar {
+  height: 8px;
+  margin: 6px 0 2px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-low, rgba(255, 255, 255, 0.08));
+}
+
+.storage-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #43cf94;
+}

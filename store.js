@@ -1,7 +1,9 @@
 // Personal Cash Flow — data layer.
-// Everything lives in localStorage, so the app works fully offline.
+// The state lives in memory and is persisted to IndexedDB (localStorage is the
+// fallback), so the app works fully offline and attachments are stored as real
+// binary Blobs instead of base64 inside the save.
 
-const STORAGE_KEY = 'personal-cash-flow-v1'
+import { createBackend, createLocalBackend, storageInfo, requestPersistent, dataUrlSize, LOCAL_KEY } from './storage.js'
 
 export const WALLET_TYPES = ['In Hand', 'Digital Wallet', 'Safe']
 export const WALLET_STATUS = ['Available', 'Freezed']
@@ -112,9 +114,10 @@ function uid(prefix) {
   return `${prefix || 'id'}_${Date.now().toString(36)}${_seq.toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`
 }
 
-// An optional attachment on a transaction. `data` is a data URL. Images are
-// re-encoded to WebP before saving; PDFs are stored as-is. Old records have no
-// attachment (null).
+// An optional attachment on a transaction. In memory `data` is a data URL so
+// every screen can render it directly; on disk only the descriptor and an id
+// are kept, and the bytes live in the attachments store (see storage.js). Old
+// records have no attachment (null).
 function normalizeAttachment(value) {
   if (value == null || value === '') return null
   let att = value
@@ -124,11 +127,16 @@ function normalizeAttachment(value) {
   if (!att || typeof att !== 'object') return null
   const kind = att.kind === 'pdf' ? 'pdf' : 'image'
   const data = String(att.data == null ? '' : att.data)
-  if (!data) return null
+  const id = str(att.id, 80)
+  // A descriptor read back from disk has an id but no bytes until hydration.
+  if (!id && !data) return null
+  const size = Number(att.size) > 0 ? Math.round(Number(att.size)) : dataUrlSize(data)
   return {
+    id: id || uid('att'),
     kind,
     name: str(att.name, 120) || 'attachment',
     mime: str(att.mime, 80) || (kind === 'pdf' ? 'application/pdf' : 'image/webp'),
+    size,
     data
   }
 }
@@ -764,24 +772,159 @@ function migrate(raw) {
   return out
 }
 
-function load() {
+// ---------- persistence ----------
+//
+// The app keeps working the way it always has: mutate `state`, then call
+// save(). Only the destination changed. save() marks the state dirty and lets a
+// microtask write it, so the dozens of save() calls in a CSV import collapse
+// into one pass and no screen ever waits on a disk write.
+
+let state = emptyState()
+let backend = null
+let ready = false
+let flushing = false
+let flushQueued = false
+let saveErrorHandler = null
+let loadFailed = false
+
+function readLegacy() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return emptyState()
-    return migrate(JSON.parse(raw))
+    const raw = localStorage.getItem(LOCAL_KEY)
+    return raw ? JSON.parse(raw) : null
   } catch {
-    return emptyState()
+    return null
   }
 }
 
-let state = load()
+function removeLegacy() {
+  try {
+    localStorage.removeItem(LOCAL_KEY)
+  } catch {
+    // Nothing to clean up.
+  }
+}
+
+// Attachments are stored as Blobs; hydrate puts the bytes back into memory as
+// data URLs so the rest of the app never has to think about it.
+function hydrateAttachments(map) {
+  if (!map) return
+  const apply = (list) => (Array.isArray(list) ? list : []).forEach((rec) => {
+    const att = rec && rec.attachment
+    if (!att || !att.id) return
+    const data = map.get(att.id)
+    if (data) att.data = data
+    else rec.attachment = null
+  })
+  apply(state.incomes)
+  apply(state.expenses)
+  apply(state.transfers)
+  apply(state.debts)
+}
+
+async function init() {
+  if (ready) return
+  try {
+    backend = await createBackend()
+  } catch {
+    backend = null
+  }
+
+  if (!backend) {
+    ready = true
+    return
+  }
+
+  try {
+    const loaded = await backend.load()
+
+    if (backend.kind === 'idb' && loaded.empty) {
+      // First run on IndexedDB: adopt the existing localStorage save once,
+      // then remove it only after the write has been read back successfully.
+      const legacy = readLegacy()
+      if (legacy) {
+        state = migrate(legacy)
+        await backend.save(state)
+        const stored = await backend.count('wallets')
+        if (stored === state.wallets.length) removeLegacy()
+      } else {
+        state = emptyState()
+      }
+      // The data URLs are already in memory; nothing to hydrate.
+    } else if (loaded.data && typeof loaded.data === 'object') {
+      state = migrate(loaded.data)
+      hydrateAttachments(loaded.attachmentData)
+    } else {
+      state = emptyState()
+    }
+  } catch {
+    // Never start empty on top of existing data. Fall back to the localStorage
+    // copy and leave the IndexedDB contents untouched so a later fix can still
+    // read them.
+    loadFailed = true
+    try {
+      backend = createLocalBackend()
+      const local = await backend.load()
+      state = local.data ? migrate(local.data) : emptyState()
+    } catch {
+      state = emptyState()
+    }
+  }
+
+  ready = true
+  extendRecurringSeries()
+}
+
+function reportSaveError(err) {
+  if (typeof saveErrorHandler === 'function') {
+    try { saveErrorHandler(err) } catch { /* the handler must never break saving */ }
+  }
+}
+
+async function writeState() {
+  if (!backend) return
+  await backend.save(state)
+}
 
 function save() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
-  } catch {
-    // storage may be unavailable; keep working in memory
+  if (!backend || !ready) return
+  if (flushing) {
+    flushQueued = true
+    return
   }
+  flushing = true
+  // A microtask runs once the current synchronous burst is done, so a loop of
+  // save() calls writes once, and render() is never blocked.
+  Promise.resolve().then(async () => {
+    try {
+      await writeState()
+    } catch (err) {
+      reportSaveError(err)
+    } finally {
+      flushing = false
+      if (flushQueued) {
+        flushQueued = false
+        save()
+      }
+    }
+  })
+}
+
+// Used when the page is going away: write immediately instead of waiting.
+async function flushNow() {
+  if (!backend) return
+  flushQueued = false
+  try {
+    await writeState()
+  } catch (err) {
+    reportSaveError(err)
+  }
+}
+
+// A restore or a clear replaces every collection at once, so the next write
+// must not trust the diff cache.
+function saveAll() {
+  if (backend && typeof backend.markForce === 'function') backend.markForce()
+  save()
 }
 
 // Recurring income/expense series only pre-generate a limited window of dates
@@ -826,7 +969,6 @@ function extendRecurringSeries() {
   if (changed) save()
 }
 
-extendRecurringSeries()
 
 // ---------- lookups ----------
 
@@ -2403,7 +2545,7 @@ export const store = {
       if (Array.isArray(data[key]) && data[key].length === 0) restored[key] = []
     })
     state = restored
-    save()
+    saveAll()
     return true
   },
   // True "clear app data": every collection goes empty and only the default
@@ -2411,7 +2553,41 @@ export const store = {
   // so this is also what comes back after the next reload.
   clearAll() {
     state = emptyState()
-    save()
+    saveAll()
+  },
+
+  // ---------- storage ----------
+  init,
+  flushNow,
+  isReady() {
+    return ready
+  },
+  loadFailed() {
+    return loadFailed
+  },
+  storageKind() {
+    return backend ? backend.kind : 'none'
+  },
+  onSaveError(handler) {
+    saveErrorHandler = handler
+  },
+  storageInfo,
+  requestPersistent,
+  // What the attachment store holds, for the Data screen.
+  attachmentStats() {
+    let count = 0
+    let bytes = 0
+    const scan = (list) => (Array.isArray(list) ? list : []).forEach((rec) => {
+      const att = rec && rec.attachment
+      if (!att || !att.id) return
+      count += 1
+      bytes += Number(att.size) > 0 ? Number(att.size) : dataUrlSize(att.data)
+    })
+    scan(state.incomes)
+    scan(state.expenses)
+    scan(state.transfers)
+    scan(state.debts)
+    return { count, bytes }
   }
 }
 

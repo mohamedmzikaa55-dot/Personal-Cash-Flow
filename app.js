@@ -1,6 +1,13 @@
 import { store, WALLET_TYPES, WALLET_STATUS, WALLET_CURRENCY, WALLET_ICONS, WALLET_COLORS, CATEGORY_ICONS } from './store.js'
+import { compressPdfFile } from './compress.js'
+import { dataUrlSize, blobToDataUrl } from './storage.js'
 
 const app = document.getElementById('app')
+
+// Boot is asynchronous now: IndexedDB has to open (and, on the first run, adopt
+// an existing localStorage save) before any screen can read the state. Until
+// then render() shows a loading shell instead of an empty dashboard.
+let appReady = false
 
 let screen = 'home'
 let modal = null
@@ -730,12 +737,20 @@ function chipPickerHtml(list, selected, name, label, glyph) {
     </div>`
 }
 
-// Optional attachment on a transaction: an image or PDF. Images are compressed
-// and re-encoded to WebP before saving; shown lazily.
+// Optional attachment on a transaction: an image or PDF. Images are re-encoded
+// to WebP and PDFs are rebuilt smaller before saving; shown lazily.
+function formatBytes(bytes) {
+  const n = Number(bytes) || 0
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`
+}
+
 function attachmentKindLabel(att) {
   if (!att) return ''
-  if (att.kind === 'pdf') return 'PDF'
-  return att.mime === 'image/png' ? 'image (PNG)' : 'image (WebP)'
+  const size = Number(att.size) > 0 ? ` · ${formatBytes(att.size)}` : ''
+  if (att.kind === 'pdf') return `PDF${size}`
+  return `${att.mime === 'image/png' ? 'image (PNG)' : 'image (WebP)'}${size}`
 }
 
 function attachmentFieldHtml(rec) {
@@ -749,7 +764,7 @@ function attachmentFieldHtml(rec) {
         <button type="button" class="ghost-btn compact" data-action="attachment-clear" ${att ? '' : 'hidden'}>Remove</button>
       </div>
       <input type="hidden" name="attachmentJson" value="${escapeHtml(json)}" data-attachment-json />
-      <p class="muted tight" data-attachment-note style="margin-top:4px">${att ? escapeHtml(att.name + ' · ' + attachmentKindLabel(att)) : 'Add an image or PDF (PDF up to 2 MB). Images are compressed to WebP.'}</p>
+      <p class="muted tight" data-attachment-note style="margin-top:4px">${att ? escapeHtml(att.name + ' · ' + attachmentKindLabel(att)) : 'Add an image or PDF (PDF up to 25 MB). Images and PDFs are compressed automatically.'}</p>
       <div data-attachment-preview>${attachmentPreviewHtml(att)}</div>
     </div>`
 }
@@ -803,22 +818,70 @@ function loadImage(src) {
   })
 }
 
-// Read an image / PDF, compress images and re-encode them as WebP. Returns a
-// normalized attachment or null.
+function newAttachmentId() {
+  return `att_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+}
+
+// Re-encode a canvas as WebP, stepping the quality down until it fits the
+// target. A browser without WebP support gets a PNG instead.
+function encodeCanvas(canvas, target) {
+  let mime = 'image/webp'
+  let quality = 0.82
+  let data = canvas.toDataURL(mime, quality)
+  if (!data.startsWith('data:image/webp')) {
+    mime = 'image/png'
+    data = canvas.toDataURL(mime)
+    return { data, mime }
+  }
+  let steps = 0
+  while (dataUrlSize(data) > target && quality > 0.5 && steps < 4) {
+    quality = Math.round((quality - 0.1) * 100) / 100
+    data = canvas.toDataURL(mime, quality)
+    steps += 1
+  }
+  return { data, mime }
+}
+
+// Read an image / PDF and compress it before saving. Returns a normalized
+// attachment or null.
 async function processAttachmentFile(file) {
   if (!file) return null
-  const maxPdf = 2 * 1024 * 1024
+  const maxPdf = 25 * 1024 * 1024
   const maxImage = 20 * 1024 * 1024
-  if (file.type === 'application/pdf') {
-    if (file.size > maxPdf) throw new Error('PDF is too large — keep it under 2 MB.')
-    const data = await fileToDataUrl(file)
-    return { kind: 'pdf', name: file.name, mime: 'application/pdf', data }
+  const looksPdf = file.type === 'application/pdf' || /\.pdf$/i.test(String(file.name || ''))
+
+  if (looksPdf) {
+    if (file.size > maxPdf) throw new Error('PDF is too large — keep it under 25 MB.')
+    let data = ''
+    // Rebuild the PDF from compressed page images. Best-effort: a scanned
+    // document shrinks a lot, a text PDF usually keeps its original bytes.
+    try {
+      const packed = await compressPdfFile(file)
+      if (packed) {
+        const blob = new Blob([packed.bytes], { type: 'application/pdf' })
+        data = await blobToDataUrl(blob)
+      }
+    } catch {
+      // The compressor is optional; keep the original file if it fails.
+    }
+    // Only read the original when compression did not produce a replacement.
+    if (!data) data = await fileToDataUrl(file)
+    return {
+      id: newAttachmentId(),
+      kind: 'pdf',
+      name: file.name,
+      mime: 'application/pdf',
+      size: dataUrlSize(data),
+      data
+    }
   }
+
   if (!file.type.startsWith('image/')) return null
   if (file.size > maxImage) throw new Error('Image is too large — keep it under 20 MB.')
   const original = await fileToDataUrl(file)
   const img = await loadImage(original)
-  const max = 1600
+  const max = 1280
+  const target = 300 * 1024
   let w = img.width
   let h = img.height
   if (w > max || h > max) {
@@ -826,20 +889,37 @@ async function processAttachmentFile(file) {
     w = Math.round(w * scale)
     h = Math.round(h * scale)
   }
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, w)
-  canvas.height = Math.max(1, h)
-  const ctx = canvas.getContext('2d')
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-  let mime = 'image/webp'
-  let data = canvas.toDataURL('image/webp', 0.82)
-  if (!data.startsWith('data:image/webp')) {
-    data = canvas.toDataURL('image/png')
-    mime = 'image/png'
+
+  const render = (cw, ch) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, cw)
+    canvas.height = Math.max(1, ch)
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    return encodeCanvas(canvas, target)
   }
+
+  let { data, mime } = render(w, h)
+  // A very detailed photo can stay above the target even at the lowest
+  // quality, so shrink it once or twice more rather than storing a 500 KB image.
+  let scale = 1
+  while (mime === 'image/webp' && dataUrlSize(data) > target && scale > 0.55) {
+    scale *= 0.8
+    const next = render(Math.round(w * scale), Math.round(h * scale))
+    data = next.data
+    mime = next.mime
+  }
+
   const ext = mime === 'image/png' ? '.png' : '.webp'
   const name = String(file.name || 'image').replace(/\.[^.]+$/, '') + ext
-  return { kind: 'image', name, mime, data }
+  return {
+    id: newAttachmentId(),
+    kind: 'image',
+    name,
+    mime,
+    size: dataUrlSize(data),
+    data
+  }
 }
 
 function setAttachmentOnField(section, att) {
@@ -848,7 +928,7 @@ function setAttachmentOnField(section, att) {
   const preview = section.querySelector('[data-attachment-preview]')
   const clearBtn = section.querySelector('[data-action="attachment-clear"]')
   if (json) json.value = att ? JSON.stringify(att) : ''
-  if (note) note.textContent = att ? `${att.name} · ${attachmentKindLabel(att)}` : 'Add an image or PDF (PDF up to 2 MB). Images are compressed to WebP.'
+  if (note) note.textContent = att ? `${att.name} · ${attachmentKindLabel(att)}` : 'Add an image or PDF (PDF up to 25 MB). Images and PDFs are compressed automatically.'
   if (preview) preview.innerHTML = attachmentPreviewHtml(att)
   if (clearBtn) clearBtn.hidden = !att
 }
@@ -2476,6 +2556,44 @@ function settingsRow(iconName, title, body) {
   `
 }
 
+// ---------- storage panel ----------
+
+let storageSnapshot = null
+let storageSnapshotAt = 0
+let storagePending = false
+
+function storageBodyHtml() {
+  const kind = store.storageKind()
+  const engine = kind === 'idb' ? 'IndexedDB' : kind === 'local' ? 'localStorage (fallback)' : 'memory only'
+  const att = store.attachmentStats()
+  const count = `${att.count} attachment${att.count === 1 ? '' : 's'} · ${formatBytes(att.bytes)}`
+  const s = storageSnapshot
+  let usage = '<p class="muted tight">Measuring device storage…</p>'
+  if (s && s.quota > 0) {
+    const pct = Math.min(100, Math.round((s.usage / s.quota) * 100))
+    usage = `
+      <p class="muted tight">Device storage: ${formatBytes(s.usage)} used of ${formatBytes(s.quota)}</p>
+      <div class="storage-bar" role="img" aria-label="${pct}% of device storage used"><span style="width:${pct}%"></span></div>`
+  }
+  return `
+    <p class="muted tight">Engine: ${engine}</p>
+    <p class="muted tight">${count}</p>
+    ${usage}
+    <button class="ghost-btn" data-action="persist-storage" style="margin-top:8px">Keep data on this device</button>`
+}
+
+function refreshStorageSnapshot(panel) {
+  if (storagePending) return
+  storagePending = true
+  store.storageInfo().then((info) => {
+    storageSnapshot = info
+    storageSnapshotAt = Date.now()
+    if (panel && panel.isConnected) panel.innerHTML = storageBodyHtml()
+  }).catch(() => {
+    // Leave the "measuring" line rather than showing a wrong number.
+  }).finally(() => { storagePending = false })
+}
+
 // Symbol quick-picks plus the main / secondary currency and their rates.
 function currencySettingsHtml(settings, currencies) {
   return `
@@ -2700,6 +2818,7 @@ function renderMore() {
            <p class="tight update-status" id="update-status" role="status" ${updateStatus ? '' : 'hidden'}>${escapeHtml(updateStatus)}</p>
           <input type="file" id="backup-input" accept=".json,application/json" hidden />
         `)}
+        ${settingsRow('chart', 'Storage', `<div data-storage-panel>${storageBodyHtml()}</div>`)}
         ${settingsRow('cash', 'Currency', currencySettingsHtml(settings, currencies))}
       </div>`
     })}
@@ -3621,6 +3740,18 @@ function renderModal() {
 
 function render() {
   if (!app) return
+  if (!appReady) {
+    app.innerHTML = `
+      <div class="app-shell">
+        <main>
+          <div class="boot-loading" role="status" aria-live="polite">
+            <span class="boot-spinner" aria-hidden="true"></span>
+            <p>Loading your data…</p>
+          </div>
+        </main>
+      </div>`
+    return
+  }
   const showFab = screen !== 'more' && !walletDetail
   app.innerHTML = `
     <div class="app-shell">
@@ -3687,6 +3818,13 @@ function render() {
   }
   wireAmountCurrencyForm()
   wireAttachments()
+  // The Storage row measures asynchronously; patch it once the numbers arrive
+  // instead of blocking the whole screen on navigator.storage.estimate().
+  const storagePanel = document.querySelector('[data-storage-panel]')
+  if (storagePanel) {
+    storagePanel.innerHTML = storageBodyHtml()
+    if (!storageSnapshot || Date.now() - storageSnapshotAt > 5000) refreshStorageSnapshot(storagePanel)
+  }
   scheduleDueRefresh()
 }
 
@@ -3949,6 +4087,14 @@ document.addEventListener('click', (event) => {
   if (action === 'refresh-rate') {
     store.refreshRate().then((res) => {
       toast(res.ok ? `Rate${res.count === 1 ? '' : 's'} updated` : (res.reason || 'Could not update'))
+      render()
+    })
+    return
+  }
+  if (action === 'persist-storage') {
+    store.requestPersistent().then((granted) => {
+      toast(granted ? 'Storage will be kept on this device' : 'The browser declined persistent storage')
+      storageSnapshot = null
       render()
     })
     return
@@ -4871,16 +5017,43 @@ function mountCounters() {
 
 // ---------- boot ----------
 
-applyTheme()
-render()
-scheduleReminder()
+// Tell the owner when a write did not reach the device instead of losing it
+// silently. A toast is the only place this can surface.
+store.onSaveError(() => {
+  toast('Could not save — device storage is full or unavailable')
+})
 
-;(function autoRate() {
+// Flush on the way out. A write started during pagehide is best-effort, but it
+// is still better than dropping the last change.
+window.addEventListener('pagehide', () => { store.flushNow() })
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) store.flushNow()
+})
+
+// Show the loading shell immediately so the boot watchdog never mistakes a
+// slow first-time migration for a crash.
+render()
+
+async function boot() {
+  try {
+    await store.init()
+  } catch {
+    // init() falls back internally; this is a last resort.
+  }
+  appReady = true
+  if (store.loadFailed()) toast('Could not read the saved data — opened the backup copy instead')
+  applyTheme()
+  render()
+  scheduleReminder()
+
+  // Rates are refreshed after the first paint so a slow network never blocks
+  // the app from opening.
   const stamp = store.rateUpdatedAt()
   const stale = !stamp || Date.now() - new Date(stamp).getTime() > 12 * 60 * 60 * 1000
-  if (!stale) return
-  store.refreshRate().then((res) => { if (res.ok) render() })
-})()
+  if (stale) store.refreshRate().then((res) => { if (res.ok) render() })
+}
+
+boot()
 
 let swReg = null
 // Set once an update has reloaded the page, so the safety-net timer below does
