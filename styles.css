@@ -4168,3 +4168,11 @@ body.tutorial-open {
   border-radius: inherit;
   background: #43cf94;
 }
+
+/* Tutorial guided spotlight */
+.tutorial-root { pointer-events: none; }
+.tutorial-blocker { position: fixed; inset: 0; background: rgba(6,10,18,0.35); pointer-events: auto; z-index: 1200; }
+.tutorial-spotlight { position: fixed; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(6,10,18,0.55), 0 0 0 2px #5ee6a0, 0 0 24px rgba(94,230,160,0.35); pointer-events: none; transition: all .18s ease; z-index: 1201; display:none; }
+.tutorial-float { z-index: 1202; pointer-events: auto; position: fixed; max-width: 520px; }
+.tutorial-card.tutorial-float { margin: 0 auto; }
+body.tutorial-open .app-shell { filter: saturate(0.8); }

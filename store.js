@@ -2621,29 +2621,74 @@ export const store = {
   // Data in/out
   importCSVText,
   importReport() {
+    const id = currentAccountId()
+    const pick = (list) => (Array.isArray(list) ? list : []).filter((r) => !id || str(r.accountId, 60) === id)
     return {
-      wallets: state.wallets.length,
+      wallets: pick(state.wallets).length,
       accounts: state.accounts.length,
-      incomes: state.incomes.length,
-      expenses: state.expenses.length,
-      transfers: state.transfers.length,
-      categories: state.categories.length,
-      sources: state.sources.length,
-      goals: state.goals.length,
-      assets: state.assets.length,
-      debts: state.debts.length
+      incomes: pick(state.incomes).length,
+      expenses: pick(state.expenses).length,
+      transfers: pick(state.transfers).length,
+      categories: pick(state.categories).length,
+      sources: pick(state.sources).length,
+      goals: pick(state.goals).length,
+      assets: pick(state.assets).length,
+      debts: pick(state.debts).length
     }
   },
   exportBackup() {
-    // A full dump: settings, wallets, every transaction (income, expense,
-    // transfer, debt), budgets/categories, income sources, goals and assets.
-    return JSON.stringify({ app: 'Personal Cash Flow', kind: 'full-backup', version: 1, exportedAt: new Date().toISOString(), data: state }, null, 2)
+    // Account-scoped backup: only the active account and its data.
+    const acc = this.getActiveAccount()
+    const id = acc ? acc.id : ''
+    const pick = (list) => (Array.isArray(list) ? list : []).filter((r) => !id || str(r.accountId, 60) === id)
+    const data = {
+      ...state,
+      accounts: acc ? [acc] : [],
+      wallets: pick(state.wallets),
+      categories: pick(state.categories),
+      sources: pick(state.sources),
+      goals: pick(state.goals),
+      incomes: pick(state.incomes),
+      expenses: pick(state.expenses),
+      transfers: pick(state.transfers),
+      assets: pick(state.assets),
+      debts: pick(state.debts),
+      settings: { ...state.settings, activeAccountId: id }
+    }
+    return JSON.stringify({ app: 'Personal Cash Flow', kind: 'account-backup', version: 2, exportedAt: new Date().toISOString(), accountId: id, accountName: acc ? acc.name : '', data }, null, 2)
   },
   importBackup(payload) {
     const data = payload && payload.data && typeof payload.data === 'object' ? payload.data : payload
     if (!data || typeof data !== 'object') return false
     const allowed = ['wallets', 'accounts', 'categories', 'sources', 'goals', 'incomes', 'expenses', 'transfers', 'assets', 'debts']
     if (!allowed.some((key) => Array.isArray(data[key]))) return false
+
+    // New account-scoped backups merge into current app (upsert account data).
+    if (payload && (payload.kind === 'account-backup' || payload.version === 2)) {
+      const restored = migrate(data)
+      allowed.forEach((key) => { if (Array.isArray(data[key]) && data[key].length === 0) restored[key] = [] })
+      const acc = (restored.accounts && restored.accounts[0]) || null
+      if (!acc) return false
+      const accId = acc.id
+      // Replace this account's records, keep other accounts.
+      const keep = (r) => str(r.accountId, 60) !== accId
+      state.accounts = state.accounts.filter((a) => a.id !== accId).concat([acc])
+      state.wallets = state.wallets.filter(keep).concat(restored.wallets.map((r) => ({ ...r, accountId: accId })))
+      state.categories = state.categories.filter(keep).concat(restored.categories.map((r) => ({ ...r, accountId: accId })))
+      state.sources = state.sources.filter(keep).concat(restored.sources.map((r) => ({ ...r, accountId: accId })))
+      state.goals = state.goals.filter(keep).concat(restored.goals.map((r) => ({ ...r, accountId: accId })))
+      state.incomes = state.incomes.filter(keep).concat(restored.incomes.map((r) => ({ ...r, accountId: accId })))
+      state.expenses = state.expenses.filter(keep).concat(restored.expenses.map((r) => ({ ...r, accountId: accId })))
+      state.transfers = state.transfers.filter(keep).concat(restored.transfers.map((r) => ({ ...r, accountId: accId })))
+      state.assets = state.assets.filter(keep).concat(restored.assets.map((r) => ({ ...r, accountId: accId })))
+      state.debts = state.debts.filter(keep).concat(restored.debts.map((r) => ({ ...r, accountId: accId })))
+      state.settings.activeAccountId = accId
+      refreshBalanceSnapshots()
+      saveAll()
+      return true
+    }
+
+    // Legacy full backup: restore whole state.
     const restored = migrate(data)
     // migrate() falls back to the starter data when a collection is empty, so a
     // backup that deliberately holds none of something is restored exactly.

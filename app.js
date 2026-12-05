@@ -63,162 +63,187 @@ let debtOpenPeople = new Set()
 // re-renders the whole screen.
 let moreOpen = new Set()
 
+
 const TUTORIAL_STEPS = [
-  {
-    title: 'Welcome to Personal Cash Flow',
-    body: 'This short tour walks you through every part of the app. You can skip anytime, or reopen it later from More → Tutorial. Everything is saved on this device and works offline.'
-  },
-  {
-    title: 'Your home — total balance',
-    body: 'The home screen shows your total balance, net worth, and a monthly Income / Expense / Save-rate summary. The two tiles let you add income or expense in one tap.'
-  },
-  {
-    title: 'Bottom navigation',
-    body: 'Six tabs: Home, Activity, Wallets, Budgets, Plan, and More. The floating + button adds an income, expense, transfer, debt, or goal from any screen.'
-  },
-  {
-    title: 'Add an income or expense',
-    body: 'Tap + then Income or Expense. Enter the amount first, choose the currency, then fill in entry details. A live hint shows the converted main-currency amount.'
-  },
-  {
-    title: 'Amount & currency',
-    body: 'Type the amount, pick its currency, or use the calculator. A foreign currency uses your saved exchange rate; if none is saved you can enter one. The amount is converted to your main currency for every total.'
-  },
-  {
-    title: 'Description, wallet, source',
-    body: 'Add a description, pick the wallet, and choose a source (income) or category (expense) with tappable chips. Leave a note if you like.'
-  },
-  {
-    title: 'Split items',
-    body: 'Optionally break an entry into Split items — name + amount rows. Their sum locks the total amount. Great for itemized receipts.'
-  },
-  {
-    title: 'Pending transactions',
-    body: 'Mark an entry Pending. It does not move money until you Release it from Activity → Pending. You can release one or all.'
-  },
-  {
-    title: 'Repeated income & expenses',
-    body: 'Set Repeat to weekly, monthly, or custom. The app pre-generates occurrences, lets you skip/restore/edit a single date, and can apply a change to all upcoming occurrences. Schedules live on the Plan tab.'
-  },
-  {
-    title: 'Balance snapshots',
-    body: 'Every income, expense, and transfer stores a frozen Snapshot of the wallet balance right after it. Transfers show both wallets. It is not changed by later edits; deleting a record re-derives later snapshots.'
-  },
-  {
-    title: 'Activity',
-    body: 'Activity lists transactions in pages of 10. Search, filter by day/week/month/year, kind, and wallet, sort by date or amount, and use pagination. Debts and Receivables have their own section.'
-  },
-  {
-    title: 'Transfers',
-    body: 'Move money between wallets. Pick From and To, optional fee paid by the sender on top of the amount, and pending. The amount currency can be changed.'
-  },
-  {
-    title: 'Debts and Receivables',
-    body: 'Record Lent, Collect, Borrow, or Return. Linked repayments reduce what is left; a record is Done when settled. Per-person groups show totals. Find it on Activity and Plan.'
-  },
-  {
-    title: 'Wallets',
-    body: 'Add wallets (In Hand / Digital Wallet / Safe), set opening and allowable balance, keep balances in other currencies, exclude a wallet from totals, reorder, or delete. Deleting requires a zero wallet and a reason.'
-  },
-  {
-    title: 'Plan',
-    body: 'The Plan tab gathers Assets, Debts and Receivables, and Repeated income & expenses. Assets track buying/selling price and paid-from wallet.'
-  },
-  {
-    title: 'Budgets',
-    body: 'Set monthly category budgets, see progress and over/under, a monthly calendar, and spending statistics. Monthly goals can block or warn when a limit is reached.'
-  },
-  {
-    title: 'Accounts',
-    body: 'More → Account Settings: create personal or business accounts and mark one active.'
-  },
-  {
-    title: 'Currency',
-    body: 'More → Currency: pick main and secondary currency, edit rates, or update rates online. Foreign-currency entries convert using these rates.'
-  },
-  {
-    title: 'Preferences',
-    body: 'Choose whether pending transactions move money now or wait for release, and enable a daily reminder.'
-  },
-  {
-    title: 'Backup & data',
-    body: 'More → Data: export/restore a JSON backup, export to a location, import CSV (wallets, income, expense, transfer, budget, debt), check for updates, and clear app data. An automatic backup is exported before updates.'
-  },
-  {
-    title: 'Offline & install',
-    body: 'Works fully offline. Install as an app from your browser or More. It keeps working without internet; rates and updates sync when you are online.'
-  },
-  {
-    title: "You're all set",
-    body: 'That was the full tour. Tap Start tutorial anytime from More → Tutorial. Happy tracking!'
-  }
+  { title:'Welcome to Personal Cash Flow', body:'This guided tour shows every page and key feature. The app is frozen during the tour so you can look around safely. Use Next/Back, or Cancel anytime.', screen:'home', selector:'.hero' },
+  { title:'Home / Total balance', body:'Home shows your total balance, net worth, and this month?s income, expense and save rate.', screen:'home', selector:'.hero' },
+  { title:'Quick add tiles', body:'Tap Income or Expense here to add a record fast. (Frozen during tour.)', screen:'home', selector:'.hero-tiles' },
+  { title:'Bottom navigation', body:'Use these tabs to move between Home, Activity, Wallets, Budgets, Plan and More.', screen:'home', selector:'.tabbar' },
+  { title:'Add button (+)', body:'The + button opens quick actions for income, expense, transfer, debt and more.', screen:'home', selector:'.fab' },
+  { title:'Add menu (overlay)', body:'This overlay lets you choose what to add. We?ll preview it, then continue.', screen:'home', modal:'choose', selector:'.sheet' },
+  { title:'Activity', body:'Activity shows transactions (10 per page) with search, filters, sort, wallet filter, and month switching.', screen:'activity', selector:'.filter-bar' },
+  { title:'Activity list & pages', body:'Transactions are grouped by date. Use pagination to surf pages.', screen:'activity', selector:'#tx-pager' },
+  { title:'Debts and Receivables', body:'Track Lent/Collect/Borrow/Return. Groups are paged (5 per page) and can be settled over time.', screen:'activity', selector:'.debts-section' },
+  { title:'Wallets', body:'Wallets hold balances (including other currencies), start/allowable amounts, and status. Tap a wallet for details.', screen:'wallets', selector:'.list' },
+  { title:'Wallet detail & month switch', body:'Inside a wallet you can switch months and browse activity (6 per page) plus snapshots per transaction.', screen:'wallets', selector:'.topbar' },
+  { title:'Budgets', body:'Budgets shows spending vs budget, breakdown charts, monthly calendar, and statistics.', screen:'budgets', selector:'.hero' },
+  { title:'Budget breakdown & stats', body:'Charts and stats help you understand where money goes by month/year.', screen:'budgets', selector:'.chart-grid' },
+  { title:'Plan', body:'Plan is where you manage Categories, Income Sources, Monthly Goals, Assets, Debts/Receivables and Repeated schedules (per account).', screen:'plan', selector:'.topbar' },
+  { title:'Plan sections', body:'Open a section to add/edit categories, sources, goals, assets, debts and repeated income/expenses.', screen:'plan', selector:'.section' },
+  { title:'More / Accounts', body:'More contains account settings, tutorial, preferences, currency, backup and updates. You must have an account before adding data.', screen:'more', selector:'.topbar' },
+  { title:'Account settings', body:'Create/switch personal or business accounts. Data is attached to the active account.', screen:'more', selector:'[data-action="new-account"]' },
+  { title:'Backup (account data)', body:'Export/restore backs up this account?s data (wallets, categories, sources, goals, assets, debts, transactions).', screen:'more', selector:'[data-action="export-backup"]' },
+  { title:'Finished', body:'Tour complete. You can restart it anytime from More ? Tutorial. All app functions are now unfrozen.', screen:'home', selector:'.topbar' }
 ]
 
-function tutorialStep() {
-  if (tutorialIndex < 0) return TUTORIAL_STEPS[0]
-  return TUTORIAL_STEPS[tutorialIndex] || TUTORIAL_STEPS[TUTORIAL_STEPS.length - 1]
+let tutorialStepIndex = -1
+let tutorialPrevScreen = 'home'
+let tutorialPrevModal = null
+let tutorialPrevPayload = null
+
+function currentTutorialStep() {
+  return TUTORIAL_STEPS[Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, tutorialStepIndex))]
 }
 
-function renderTutorial() {
-  if (!tutorialOverlay) return
-  const step = tutorialStep()
-  const total = TUTORIAL_STEPS.length
-  const n = tutorialIndex + 1
-  const last = tutorialIndex >= total - 1
-  tutorialOverlay.innerHTML = `
-    <div class="tutorial-backdrop" role="presentation">
-      <div class="tutorial-card" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
-        <div class="tutorial-top">
-          <span class="tutorial-kicker">Tutorial · ${n} / ${total}</span>
-          <button type="button" class="icon-btn sm" data-tutorial="close" aria-label="Close tutorial">${icon('close')}</button>
-        </div>
-        <h2 id="tutorial-title">${escapeHtml(step.title)}</h2>
-        <p class="tutorial-body">${escapeHtml(step.body)}</p>
-        <div class="tutorial-dots" aria-hidden="true">
-          ${TUTORIAL_STEPS.map((_, i) => `<span class="tutorial-dot ${i === tutorialIndex ? 'on' : ''} ${i < tutorialIndex ? 'done' : ''}"></span>`).join('')}
-        </div>
-        <div class="tutorial-actions">
-          <button type="button" class="ghost-btn compact" data-tutorial="prev" ${tutorialIndex <= 0 ? 'disabled' : ''}>Back</button>
-          <button type="button" class="ghost-btn compact" data-tutorial="close">Skip</button>
-          <button type="button" class="primary-btn compact" data-tutorial="${last ? 'close' : 'next'}">${last ? 'Done' : 'Next'}</button>
-        </div>
-      </div>
-    </div>
-  `
-  tutorialOverlay.querySelectorAll('[data-tutorial]').forEach((btn) => {
-    btn.addEventListener('click', (event) => {
-      event.stopPropagation()
-      const cmd = btn.dataset.tutorial
-      if (cmd === 'close') closeTutorial()
-      else if (cmd === 'next') goTutorial(tutorialIndex + 1)
-      else if (cmd === 'prev') goTutorial(tutorialIndex - 1)
-    })
-  })
+function tutorialCleanupTransient() {
+  // close modals opened by tour
+  if (modal && modal === 'choose') { modal = null; modalPayload = null }
 }
+
+function applyTutorialStep() {
+  const step = currentTutorialStep()
+  tutorialCleanupTransient()
+  if (step.screen) screen = step.screen
+  // open modal only for explicit modal steps
+  if (step.modal) {
+    modal = step.modal
+    modalPayload = step.modal === 'choose' ? null : (step.payload || {})
+  } else {
+    modal = null
+    modalPayload = null
+  }
+  render()
+  positionTutorialSpotlight()
+}
+
+function ensureTutorialOverlay() {
+  if (tutorialOverlay) return tutorialOverlay
+  tutorialOverlay = document.createElement('div')
+  tutorialOverlay.className = 'tutorial-root'
+  tutorialOverlay.innerHTML = `
+    <div class="tutorial-blocker" aria-hidden="true"></div>
+    <div class="tutorial-spotlight" aria-hidden="true"></div>
+    <div class="tutorial-card tutorial-float" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
+      <div class="tutorial-top">
+        <span class="tutorial-kicker" id="tutorial-kicker"></span>
+        <button type="button" class="icon-btn sm" data-tutorial="close" aria-label="Close tutorial">${icon('close')}</button>
+      </div>
+      <h2 id="tutorial-title"></h2>
+      <p class="tutorial-body" id="tutorial-body"></p>
+      <p class="muted tight" id="tutorial-hint" style="margin:0 0 10px">App is frozen during tour. Use Next/Back or Cancel.</p>
+      <div class="tutorial-dots" id="tutorial-dots" aria-hidden="true"></div>
+      <div class="tutorial-actions">
+        <button type="button" class="ghost-btn compact" data-tutorial="prev" id="tutorial-prev">Back</button>
+        <button type="button" class="ghost-btn compact" data-tutorial="close">Cancel</button>
+        <button type="button" class="primary-btn compact" data-tutorial="next" id="tutorial-next">Next</button>
+      </div>
+    </div>`
+  document.body.appendChild(tutorialOverlay)
+  tutorialOverlay.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-tutorial]')
+    if (!btn) {
+      event.preventDefault(); event.stopPropagation();
+      return
+    }
+    event.preventDefault(); event.stopPropagation()
+    const cmd = btn.dataset.tutorial
+    if (cmd === 'close') closeTutorial()
+    else if (cmd === 'next') {
+      if (tutorialStepIndex >= TUTORIAL_STEPS.length - 1) closeTutorial()
+      else { tutorialStepIndex++; applyTutorialStep() }
+    } else if (cmd === 'prev') {
+      tutorialStepIndex = Math.max(0, tutorialStepIndex - 1)
+      applyTutorialStep()
+    }
+  }, true)
+  return tutorialOverlay
+}
+
+function positionTutorialSpotlight() {
+  if (!tutorialOverlay || tutorialStepIndex < 0) return
+  const step = currentTutorialStep()
+  const total = TUTORIAL_STEPS.length
+  const n = tutorialStepIndex + 1
+  const last = tutorialStepIndex >= total - 1
+  const kicker = tutorialOverlay.querySelector('#tutorial-kicker')
+  const title = tutorialOverlay.querySelector('#tutorial-title')
+  const body = tutorialOverlay.querySelector('#tutorial-body')
+  const dots = tutorialOverlay.querySelector('#tutorial-dots')
+  const prev = tutorialOverlay.querySelector('#tutorial-prev')
+  const next = tutorialOverlay.querySelector('#tutorial-next')
+  if (kicker) kicker.textContent = `Tutorial ? ${n} / ${total}`
+  if (title) title.textContent = step.title
+  if (body) body.textContent = step.body
+  if (dots) dots.innerHTML = TUTORIAL_STEPS.map((_, i) => `<span class="tutorial-dot ${i === tutorialStepIndex ? 'on' : ''} ${i < tutorialStepIndex ? 'done' : ''}"></span>`).join('')
+  if (prev) prev.disabled = tutorialStepIndex <= 0
+  if (next) next.textContent = last ? 'Done' : 'Next'
+
+  const spot = tutorialOverlay.querySelector('.tutorial-spotlight')
+  const card = tutorialOverlay.querySelector('.tutorial-card')
+  let target = null
+  if (step.selector) target = document.querySelector(step.selector)
+  if (target && spot) {
+    const r = target.getBoundingClientRect()
+    const pad = 8
+    const top = Math.max(8, r.top - pad)
+    const left = Math.max(8, r.left - pad)
+    const width = Math.min(window.innerWidth - left - 8, r.width + pad * 2)
+    const height = Math.min(window.innerHeight - top - 8, r.height + pad * 2)
+    spot.style.display = 'block'
+    spot.style.top = top + 'px'
+    spot.style.left = left + 'px'
+    spot.style.width = width + 'px'
+    spot.style.height = height + 'px'
+    if (card) {
+      const spaceBelow = window.innerHeight - (top + height)
+      card.style.top = (spaceBelow > 260 ? (top + height + 14) : 16) + 'px'
+      card.style.left = '16px'
+      card.style.right = '16px'
+      card.style.bottom = 'auto'
+      card.style.position = 'fixed'
+      card.style.maxWidth = '520px'
+      card.style.margin = '0 auto'
+    }
+  } else {
+    if (spot) spot.style.display = 'none'
+    if (card) {
+      card.style.position = 'fixed'
+      card.style.left = '16px'; card.style.right = '16px'; card.style.bottom = '24px'; card.style.top = 'auto'
+      card.style.maxWidth = '520px'; card.style.margin = '0 auto'
+    }
+  }
+}
+
+function renderTutorial() { positionTutorialSpotlight() }
 
 function goTutorial(index) {
-  tutorialIndex = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, index))
-  renderTutorial()
+  tutorialStepIndex = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, index))
+  applyTutorialStep()
 }
 
 function openTutorial() {
   if (tutorialOverlay) return
-  tutorialIndex = 0
-  tutorialOverlay = document.createElement('div')
-  tutorialOverlay.className = 'tutorial-root'
-  document.body.appendChild(tutorialOverlay)
-  renderTutorial()
+  tutorialPrevScreen = screen
+  tutorialPrevModal = modal
+  tutorialPrevPayload = modalPayload
+  tutorialStepIndex = 0
+  ensureTutorialOverlay()
   document.body.classList.add('tutorial-open')
+  applyTutorialStep()
 }
 
 function closeTutorial() {
-  if (tutorialOverlay) {
-    tutorialOverlay.remove()
-    tutorialOverlay = null
-  }
-  tutorialIndex = -1
+  if (tutorialOverlay) { tutorialOverlay.remove(); tutorialOverlay = null }
+  tutorialStepIndex = -1
   document.body.classList.remove('tutorial-open')
+  modal = tutorialPrevModal
+  modalPayload = tutorialPrevPayload
+  screen = tutorialPrevScreen || 'more'
+  render()
 }
+
+window.addEventListener('resize', () => { if (tutorialOverlay) positionTutorialSpotlight() })
+window.addEventListener('scroll', () => { if (tutorialOverlay) positionTutorialSpotlight() }, true)
 
 // ---------- overlay history ----------
 // Every modal / drill-down pushes a history entry so the Android back button,
@@ -229,7 +254,6 @@ let suppressPop = false
 
 // ---------- tutorial tour ----------
 let tutorialOverlay = null
-let tutorialIndex = -1
 
 function pushOverlay() {
   try {
@@ -2824,6 +2848,7 @@ function renderMore() {
       <div>
         <p class="kicker">Manage</p>
         <h1>More</h1>
+        <p class="muted tight" style="margin:4px 0 0">App version: V 1.0.0</p>
       </div>
       <button class="ghost-btn compact" data-action="set-theme">${settings.theme === 'light' ? 'Dark' : 'Light'} mode</button>
     </div>
@@ -2898,10 +2923,10 @@ function renderMore() {
           <input type="file" id="csv-input" accept=".csv,text/csv" hidden />
         `)}
         ${settingsRow('safe', 'Backup', `
-          <p class="muted tight">A backup holds everything: settings, wallets, budgets, income sources, goals, assets and every transaction.</p>
+          <p class="muted tight">A backup holds this account's data: wallets, categories, income sources, goals, assets, debts and every transaction.</p>
           <p class="muted tight">${report.wallets} wallets · ${report.accounts} accounts · ${report.categories} budgets · ${report.sources} income sources · ${report.goals} goals · ${report.incomes} income · ${report.expenses} expenses · ${report.transfers} transfers · ${report.debts} debts · ${report.assets} assets</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
-             <button class="ghost-btn" data-action="export-backup">Export backup</button>
+             <button class="ghost-btn" data-action="export-backup">Export account backup</button>
              <button class="ghost-btn" data-action="export-backup-pick">Export to location…</button>
              <button class="ghost-btn" data-action="import-backup">Restore backup</button>
              <button class="ghost-btn" data-action="check-update">Check for update</button>

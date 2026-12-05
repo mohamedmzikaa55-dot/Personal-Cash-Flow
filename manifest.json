@@ -1,6 +1,7 @@
 {
   "name": "Personal Cash Flow",
   "short_name": "Cash Flow",
+  "version": "1.0.0",
   "description": "Track wallets, income, expenses, budgets, assets and debts - fully offline.",
   "start_url": "./",
   "scope": "./",
