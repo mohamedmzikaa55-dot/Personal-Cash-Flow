@@ -786,6 +786,9 @@ let flushing = false
 let flushQueued = false
 let saveErrorHandler = null
 let loadFailed = false
+// Memoized derived lists for large datasets (20k+ transactions). Invalidated on any save/init/restore.
+let txCache = null
+function invalidateCaches() { txCache = null }
 
 function readLegacy() {
   try {
@@ -871,6 +874,7 @@ async function init() {
   }
 
   ready = true
+  invalidateCaches()
   extendRecurringSeries()
 }
 
@@ -887,6 +891,7 @@ async function writeState() {
 
 function save() {
   if (!backend || !ready) return
+  invalidateCaches()
   if (flushing) {
     flushQueued = true
     return
@@ -923,6 +928,7 @@ async function flushNow() {
 // A restore or a clear replaces every collection at once, so the next write
 // must not trust the diff cache.
 function saveAll() {
+  invalidateCaches()
   if (backend && typeof backend.markForce === 'function') backend.markForce()
   save()
 }
@@ -1235,6 +1241,12 @@ function stampBalanceAfter(rec, kind) {
 // wallet, so the newest card shows the true balance after the deletion.
 function refreshBalanceSnapshots() {
   const events = []
+  // Clear stale snapshots first so records that no longer count (pending/skipped/excluded by date rules)
+  // don't keep an old frozen balance.
+  state.incomes.forEach((r) => { r.balanceAfter = null })
+  state.expenses.forEach((r) => { r.balanceAfter = null })
+  state.transfers.forEach((t) => { t.fromBalanceAfter = null; t.toBalanceAfter = null })
+  state.debts.forEach((d) => { d.balanceAfter = null })
   const push = (rec, walletId, delta, snapshotKey) => {
     if (!walletId || !isDue(rec) || !isActive(rec) || !recordCounts(rec)) return
     events.push({
@@ -1499,20 +1511,31 @@ function goalsHitByExpense(fields, excludeTxId) {
 }
 
 function allTransactions() {
-  const list = [
-    ...state.incomes.filter((r) => isDue(r) && isActive(r) && recordCounts(r)).map((r) => ({ ...r, kind: 'income', effDate: effectiveDate(r) })),
-    ...state.expenses.filter((r) => isDue(r) && isActive(r) && recordCounts(r)).map((r) => ({ ...r, kind: 'expense', effDate: effectiveDate(r) })),
-    ...state.transfers.filter((r) => isDue(r) && recordCounts(r)).map((t) => ({ ...t, kind: 'transfer', effDate: effectiveDate(t) }))
-    // Debts live in their own section on the Activity tab, so they are kept out
-    // of the income / expense / transfer feed.
-  ]
-  return list.sort((a, b) => {
+  // Cache the merged+sorted list. With large histories (20k+ records) this avoids
+  // rebuilding and re-sorting on every render/filter call. Invalidated on save/init.
+  if (txCache) return txCache
+  const list = []
+  for (let i = 0; i < state.incomes.length; i++) {
+    const r = state.incomes[i]
+    if (isDue(r) && isActive(r) && recordCounts(r)) list.push({ ...r, kind: 'income', effDate: effectiveDate(r) })
+  }
+  for (let i = 0; i < state.expenses.length; i++) {
+    const r = state.expenses[i]
+    if (isDue(r) && isActive(r) && recordCounts(r)) list.push({ ...r, kind: 'expense', effDate: effectiveDate(r) })
+  }
+  for (let i = 0; i < state.transfers.length; i++) {
+    const t = state.transfers[i]
+    if (isDue(t) && recordCounts(t)) list.push({ ...t, kind: 'transfer', effDate: effectiveDate(t) })
+  }
+  list.sort((a, b) => {
     const da = a.effDate || a.date
     const db = b.effDate || b.date
     return da === db
       ? String(b.time || '').localeCompare(String(a.time || ''))
       : (da < db ? 1 : -1)
   })
+  txCache = list
+  return list
 }
 
 function byDateTimeAsc(a, b) {
@@ -2205,6 +2228,7 @@ export const store = {
     const target = this.findTransaction(kind, id)
     if (!target) return
     target.skipped = skipped !== false
+    refreshBalanceSnapshots()
     save()
   },
   nextScheduledAt,
@@ -2250,6 +2274,8 @@ export const store = {
     else Object.assign(target, normalizeTransfer({ ...target, ...fields, id }))
     if ((kind === 'income' || kind === 'expense') && target.repeatGroupId && target.repeat !== 'none') target.excepted = true
     if (kind === 'income' || kind === 'expense') ensureWalletCurrency(target.walletId, target.currency)
+    // Recompute frozen balance snapshots because edits (wallet/amount/date/pending) can shift history.
+    refreshBalanceSnapshots()
     save()
   },
   updateSeries(kind, id, fields) {
@@ -2278,6 +2304,8 @@ export const store = {
       Object.assign(rec, kind === 'income' ? normalizeIncome(patch) : normalizeExpense(patch))
       ensureWalletCurrency(rec.walletId, rec.currency)
     })
+    // Amount/wallet/time changes affect frozen balance snapshots.
+    refreshBalanceSnapshots()
     save()
   },
   removeTransaction(kind, id) {
@@ -2474,14 +2502,26 @@ export const store = {
   // Last `count` months ending with the current month (oldest first).
   monthlyTrend(count = 6) {
     const out = []
+    const byMonth = new Map()
     const now = new Date()
     for (let i = count - 1; i >= 0; i -= 1) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-      const income = state.incomes.filter((r) => monthKey(effectiveDate(r)) === key && isDue(r) && isActive(r) && recordCounts(r) && !walletExcluded(r)).reduce((s, r) => s + r.amount, 0)
-      const expense = state.expenses.filter((r) => monthKey(effectiveDate(r)) === key && isDue(r) && isActive(r) && recordCounts(r) && !walletExcluded(r)).reduce((s, r) => s + r.amount, 0)
-      out.push({ month: key, label: d.toLocaleDateString(undefined, { month: 'short' }), income, expense, net: income - expense })
+      const row = { month: key, label: d.toLocaleDateString(undefined, { month: 'short' }), income: 0, expense: 0, net: 0 }
+      out.push(row)
+      byMonth.set(key, row)
     }
+    const add = (list, field) => {
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i]
+        if (!isDue(r) || !isActive(r) || !recordCounts(r) || walletExcluded(r)) continue
+        const row = byMonth.get(monthKey(effectiveDate(r)))
+        if (row) row[field] += r.amount
+      }
+    }
+    add(state.incomes, 'income')
+    add(state.expenses, 'expense')
+    out.forEach((row) => { row.net = row.income - row.expense })
     return out
   },
   // Everything that touched a wallet: incomes, expenses and both sides of a

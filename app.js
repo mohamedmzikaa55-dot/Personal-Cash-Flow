@@ -28,6 +28,9 @@ let txPage = 1
 // Debts and Receivables list: show 5 groups per page.
 const DEBT_PAGE_SIZE = 5
 let debtPage = 1
+// Wallet detail activity: show 6 transactions per page.
+const WALLET_TX_PAGE_SIZE = 6
+let walletTxPage = 1
 // Budgets breakdown charts: 'month' or 'year' — Year makes the topbar arrows
 // step twelve months at a time, like the Activity screen's year view.
 let chartPeriod = 'month'
@@ -245,6 +248,7 @@ function openModal(name, payload, replace) {
 function openWalletDetail(id) {
   walletDetail = id
   screen = 'wallets'
+  walletTxPage = 1
   pushOverlay()
   render()
 }
@@ -1610,34 +1614,43 @@ function txHaystack(t) {
 
 // Transactions matching the active period, kind, wallet and search — already
 // sorted in the chosen order.
+let _visCache = { src: null, key: '', list: null }
 function visibleTransactions() {
+  const src = store.getTransactions()
+  const key = `${txPeriod}\0${txFilter}\0${txWallet}\0${txSearch}\0${txSort}\0${month}`
+  if (_visCache.src === src && _visCache.key === key) return _visCache.list
   const range = periodRange(txPeriod)
   const q = txSearch.trim().toLowerCase()
-  const list = store.getTransactions().filter((t) => {
+  const list = []
+  for (let i = 0; i < src.length; i++) {
+    const t = src[i]
     const d = t.effDate || t.date
-    if (d < range.from || d > range.to) return false
-    if (txFilter !== 'all' && t.kind !== txFilter) return false
+    if (d < range.from || d > range.to) continue
+    if (txFilter !== 'all' && t.kind !== txFilter) continue
     if (txWallet) {
       const ids = t.kind === 'transfer' ? [t.fromId, t.toId] : [t.walletId]
-      if (!ids.includes(txWallet)) return false
+      if (!ids.includes(txWallet)) continue
     }
-    if (q && !txHaystack(t).includes(q)) return false
-    return true
-  })
+    if (q && !txHaystack(t).includes(q)) continue
+    list.push(t)
+  }
   const amount = (t) => Math.abs(Number(t.amount) || 0)
   const dateOf = (t) => t.effDate || t.date
   const byDateDesc = (a, b) => (dateOf(a) === dateOf(b)
     ? String(b.time || '').localeCompare(String(a.time || ''))
     : (dateOf(a) < dateOf(b) ? 1 : -1))
-  const byDateAsc = (a, b) => (dateOf(a) === dateOf(b)
-    ? String(a.time || '').localeCompare(String(b.time || ''))
-    : (dateOf(a) < dateOf(b) ? -1 : 1))
-  const comparators = {
-    'date-asc': byDateAsc,
-    'amount-desc': (a, b) => amount(b) - amount(a) || byDateDesc(a, b),
-    'amount-asc': (a, b) => amount(a) - amount(b) || byDateDesc(a, b)
+  // Default sort matches store.getTransactions() order (date desc), so skip re-sort.
+  if (txSort === 'date-asc') {
+    list.sort((a, b) => (dateOf(a) === dateOf(b)
+      ? String(a.time || '').localeCompare(String(b.time || ''))
+      : (dateOf(a) < dateOf(b) ? -1 : 1)))
+  } else if (txSort === 'amount-desc') {
+    list.sort((a, b) => amount(b) - amount(a) || byDateDesc(a, b))
+  } else if (txSort === 'amount-asc') {
+    list.sort((a, b) => amount(a) - amount(b) || byDateDesc(a, b))
   }
-  return list.sort(comparators[txSort] || byDateDesc)
+  _visCache = { src, key, list }
+  return list
 }
 
 function sortOptions() {
@@ -2141,6 +2154,11 @@ function renderWalletDetail() {
   const txMonth = tx.filter((r) => store.monthKey(r.effDate || r.date) === month)
   const monthIncome = txMonth.filter((r) => r.kind === 'income').reduce((s, r) => s + r.amount, 0)
   const monthExpense = txMonth.filter((r) => r.kind === 'expense').reduce((s, r) => s + r.amount, 0)
+  const walletTxPages = Math.max(1, Math.ceil(txMonth.length / WALLET_TX_PAGE_SIZE))
+  walletTxPage = Math.min(Math.max(1, walletTxPage), walletTxPages)
+  const txMonthShown = txMonth.slice((walletTxPage - 1) * WALLET_TX_PAGE_SIZE, walletTxPage * WALLET_TX_PAGE_SIZE)
+  const walletTxFrom = txMonth.length ? ((walletTxPage - 1) * WALLET_TX_PAGE_SIZE + 1) : 0
+  const walletTxTo = Math.min(txMonth.length, walletTxPage * WALLET_TX_PAGE_SIZE)
   return `
     <div class="topbar">
       <div style="display:flex;align-items:center;gap:10px">
@@ -2199,8 +2217,21 @@ function renderWalletDetail() {
         <div class="head-actions">${monthNav()}</div>
       </div>
       <div class="list">
-        ${txMonth.length ? txMonth.map((row) => txRow(row, wallet.id)).join('') : emptyState(`No transactions for this wallet in ${escapeHtml(store.monthLabel(month))}.`, 'inbox')}
+        ${txMonthShown.length ? txMonthShown.map((row) => txRow(row, wallet.id)).join('') : emptyState(`No transactions for this wallet in ${escapeHtml(store.monthLabel(month))}.`, 'inbox')}
       </div>
+      ${txMonth.length > WALLET_TX_PAGE_SIZE ? `
+      <div class="pager" style="margin-top:10px">
+        <div class="pager-info">Showing ${walletTxFrom}–${walletTxTo} of ${txMonth.length}</div>
+        <div class="pager-controls">
+          <button class="ghost-btn compact" type="button" data-action="wallet-tx-page-prev" ${walletTxPage <= 1 ? 'disabled' : ''}>Previous</button>
+          <label class="pager-jump">Page
+            <select id="wallet-tx-page-select">
+              ${Array.from({ length: walletTxPages }, (_, i) => `<option value="${i + 1}" ${i + 1 === walletTxPage ? 'selected' : ''}>${i + 1} of ${walletTxPages}</option>`).join('')}
+            </select>
+          </label>
+          <button class="ghost-btn compact" type="button" data-action="wallet-tx-page-next" ${walletTxPage >= walletTxPages ? 'disabled' : ''}>Next</button>
+        </div>
+      </div>` : ''}
     </section>
   `
 }
@@ -3996,9 +4027,9 @@ document.addEventListener('click', (event) => {
     return
   }
 
-  if (action === 'month-prev') { shiftMonth(monthStep() * -1); render(); return }
-  if (action === 'month-next') { shiftMonth(monthStep()); render(); return }
-  if (action === 'month-now') { month = store.monthKey(store.todayISO()); render(); return }
+  if (action === 'month-prev') { shiftMonth(monthStep() * -1); walletTxPage = 1; render(); return }
+  if (action === 'month-next') { shiftMonth(monthStep()); walletTxPage = 1; render(); return }
+  if (action === 'month-now') { month = store.monthKey(store.todayISO()); walletTxPage = 1; render(); return }
   if (action === 'toggle-budget-edit') { budgetEdit = !budgetEdit; render(); return }
   if (action === 'toggle-debt-person') {
     const key = actionEl.dataset.person || ''
@@ -4021,6 +4052,8 @@ document.addEventListener('click', (event) => {
   if (action === 'tx-page-next') { txPage += 1; render(); return }
   if (action === 'debt-page-prev') { debtPage = Math.max(1, debtPage - 1); render(); return }
   if (action === 'debt-page-next') { debtPage += 1; render(); return }
+  if (action === 'wallet-tx-page-prev') { walletTxPage = Math.max(1, walletTxPage - 1); render(); return }
+  if (action === 'wallet-tx-page-next') { walletTxPage += 1; render(); return }
   if (action === 'attachment-clear') {
     const section = actionEl.closest('[data-attachment-section]')
     if (section) {
@@ -4819,6 +4852,11 @@ document.addEventListener('change', (event) => {
   }
   if (el && el.id === 'debt-page-select') {
     debtPage = Math.max(1, Number(el.value) || 1)
+    render()
+    return
+  }
+  if (el && el.id === 'wallet-tx-page-select') {
+    walletTxPage = Math.max(1, Number(el.value) || 1)
     render()
     return
   }
