@@ -22,9 +22,12 @@ let txPeriod = 'month'
 let txSearch = ''
 let txSort = 'date-desc'
 let txWallet = ''
-// The Activity list shows a fixed page of 20; the pager surfaces the rest.
-const TX_PAGE_SIZE = 20
+// The Activity list shows a fixed page of 10; the pager surfaces the rest.
+const TX_PAGE_SIZE = 10
 let txPage = 1
+// Debts and Receivables list: show 5 groups per page.
+const DEBT_PAGE_SIZE = 5
+let debtPage = 1
 // Budgets breakdown charts: 'month' or 'year' — Year makes the topbar arrows
 // step twelve months at a time, like the Activity screen's year view.
 let chartPeriod = 'month'
@@ -100,7 +103,7 @@ const TUTORIAL_STEPS = [
   },
   {
     title: 'Activity',
-    body: 'Activity lists transactions in pages of 20. Search, filter by day/week/month/year, kind, and wallet, sort by date or amount, and use pagination. Debts and Receivables have their own section.'
+    body: 'Activity lists transactions in pages of 10. Search, filter by day/week/month/year, kind, and wallet, sort by date or amount, and use pagination. Debts and Receivables have their own section.'
   },
   {
     title: 'Transfers',
@@ -731,7 +734,7 @@ function chipPickerHtml(list, selected, name, label, glyph) {
         ${list.map((item) => `
           <button type="button" class="picker-chip ${item.id === selected ? 'on' : ''}" data-action="pick-chip" data-target="${name}" data-value="${escapeHtml(item.id)}" aria-pressed="${item.id === selected ? 'true' : 'false'}">
             ${icon(glyph)}<span>${escapeHtml(item.name)}</span>
-          </button>`).join('') || '<span class="muted tight">Add one from Budgets first.</span>'}
+          </button>`).join('') || '<span class="muted tight">Add one from the Plan tab first.</span>'}
       </div>
       <input type="hidden" name="${name}" value="${escapeHtml(selected || '')}" />
     </div>`
@@ -1835,6 +1838,27 @@ function renderTransactions() {
 // that the user can collapse and expand; groups keep date order (the newest
 // record of each person decides where it sits) and people are matched without
 // regard to case or extra spaces, so "Ali" and "ali " land on one card.
+function debtPageHtml(total) {
+  const pages = Math.max(1, Math.ceil(total / DEBT_PAGE_SIZE))
+  if (total <= DEBT_PAGE_SIZE) return ''
+  debtPage = Math.min(Math.max(1, debtPage), pages)
+  const from = (debtPage - 1) * DEBT_PAGE_SIZE + 1
+  const to = Math.min(total, debtPage * DEBT_PAGE_SIZE)
+  return `
+    <div class="pager" id="debt-pager" style="margin-top:10px">
+      <div class="pager-info">Showing ${from}–${to} of ${total}</div>
+      <div class="pager-controls">
+        <button class="ghost-btn compact" type="button" data-action="debt-page-prev" ${debtPage <= 1 ? 'disabled' : ''}>Previous</button>
+        <label class="pager-jump">Page
+          <select id="debt-page-select">
+            ${Array.from({ length: pages }, (_, i) => `<option value="${i + 1}" ${i + 1 === debtPage ? 'selected' : ''}>${i + 1} of ${pages}</option>`).join('')}
+          </select>
+        </label>
+        <button class="ghost-btn compact" type="button" data-action="debt-page-next" ${debtPage >= pages ? 'disabled' : ''}>Next</button>
+      </div>
+    </div>`
+}
+
 function debtSectionHtml() {
   const debts = store.getDebts()
   const summary = store.debtSummary()
@@ -1846,6 +1870,9 @@ function debtSectionHtml() {
       : ''
   ].filter(Boolean)
   const groups = debtGroupsByPerson(debts)
+  const pages = Math.max(1, Math.ceil(groups.length / DEBT_PAGE_SIZE))
+  debtPage = Math.min(Math.max(1, debtPage), pages)
+  const pageGroups = groups.slice((debtPage - 1) * DEBT_PAGE_SIZE, debtPage * DEBT_PAGE_SIZE)
   return `
     <section class="section debts-section" style="margin-top:18px">
       <div class="section-head">
@@ -1858,8 +1885,9 @@ function debtSectionHtml() {
       </div>
       <p class="muted tight" style="margin-bottom:10px">${open} still open · ${parts.join(' · ')}</p>
       <div class="list">
-        ${groups.length ? groups.map(debtGroupCard).join('') : emptyState('No debt transactions yet.', 'inbox')}
+        ${pageGroups.length ? pageGroups.map(debtGroupCard).join('') : emptyState('No debt transactions yet.', 'inbox')}
       </div>
+      ${debtPageHtml(groups.length)}
     </section>
   `
 }
@@ -2017,7 +2045,7 @@ function renderGoalsCompact() {
     <section class="section">
       <div class="section-head">
         <h2>${icon('target')} Monthly goals</h2>
-        <button class="ghost-btn compact" data-screen="wallets">Manage</button>
+        <button class="ghost-btn compact" data-screen="plan">Manage</button>
       </div>
       <div class="list">${top.map(goalCard).join('')}</div>
     </section>
@@ -2054,7 +2082,6 @@ function renderWallets() {
     <div class="list">
       ${wallets.length ? wallets.map((w, i) => walletDetailRow(w, i, wallets.length)).join('') : emptyState('No wallets yet. Tap + to add one.', 'wallet')}
     </div>
-    ${renderGoalsSection()}
   `
 }
 
@@ -2111,6 +2138,9 @@ function renderWalletDetail() {
   const outflow = tx.filter((r) => r.kind === 'transfer' && r.dir === 'out' && store.recordCounts(r)).reduce((s, r) => s + r.amount + (r.fee || 0), 0)
   const walletGoals = store.getGoals(month).filter((g) => g.walletId === wallet.id)
   const parts = walletBreakdown(wallet)
+  const txMonth = tx.filter((r) => store.monthKey(r.effDate || r.date) === month)
+  const monthIncome = txMonth.filter((r) => r.kind === 'income').reduce((s, r) => s + r.amount, 0)
+  const monthExpense = txMonth.filter((r) => r.kind === 'expense').reduce((s, r) => s + r.amount, 0)
   return `
     <div class="topbar">
       <div style="display:flex;align-items:center;gap:10px">
@@ -2141,7 +2171,7 @@ function renderWalletDetail() {
         <div class="stat"><span class="muted">Transfers</span><b class="mono">${money(inflow - outflow)}</b></div>
       </div>
       <div class="stat-grid" style="margin-top:10px">
-        <div class="stat"><span class="muted">Start (main)</span><b class="mono">${money(Number(wallet.start) || 0)}</b></div>
+        <div class="stat"><span class="muted">Start (main)</span><b class="mono">${Number(wallet.start) || 0}</b></div>
         <div class="stat"><span class="muted">Allowable</span><b class="mono">${money(parts.allowable)}</b></div>
         <div class="stat"><span class="muted">Spendable</span><b class="mono">${money(parts.spendable)}</b></div>
       </div>
@@ -2161,9 +2191,15 @@ function renderWalletDetail() {
     </section>` : ''}
 
     <section class="section">
-      <div class="section-head"><h2>Activity</h2><span class="item-meta">${tx.length} item${tx.length === 1 ? '' : 's'}</span></div>
+      <div class="section-head">
+        <div>
+          <h2>Activity</h2>
+          <p class="muted tight" style="margin:4px 0 0">${escapeHtml(store.monthLabel(month))} · ${txMonth.length} item${txMonth.length === 1 ? '' : 's'} · +${money(monthIncome)} / -${money(monthExpense)}</p>
+        </div>
+        <div class="head-actions">${monthNav()}</div>
+      </div>
       <div class="list">
-        ${tx.length ? tx.map((row) => txRow(row, wallet.id)).join('') : emptyState('No transactions for this wallet yet.', 'inbox')}
+        ${txMonth.length ? txMonth.map((row) => txRow(row, wallet.id)).join('') : emptyState(`No transactions for this wallet in ${escapeHtml(store.monthLabel(month))}.`, 'inbox')}
       </div>
     </section>
   `
@@ -2450,14 +2486,6 @@ function renderBudgets() {
   const categories = store.getCategories().map((c) => ({ ...c, spent: catTotals[c.id] || 0 }))
   const spent = categories.reduce((s, c) => s + c.spent, 0)
   const budget = categories.reduce((s, c) => s + c.budget, 0)
-  // Last month's per-source income, shown beside each income source.
-  const prevMonth = (() => {
-    const [y, m] = String(month).split('-').map(Number)
-    const d = new Date(y, m - 2, 1)
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-  })()
-  const sourceNow = store.sourceTotals(month)
-  const sourcePrev = store.sourceTotals(prevMonth)
 
   return `
     <div class="topbar topbar-inline">
@@ -2466,12 +2494,9 @@ function renderBudgets() {
         <h1>Budgets</h1>
       </div>
       <div class="topbar-actions">
-        <button class="chip edit-toggle ${budgetEdit ? 'on' : ''}" type="button" data-action="toggle-budget-edit" aria-pressed="${budgetEdit ? 'true' : 'false'}">${budgetEdit ? icon('check') : icon('edit')}<span>${budgetEdit ? 'Done' : 'Edit'}</span></button>
         ${monthNav()}
       </div>
     </div>
-
-    ${budgetEdit ? `<p class="muted tight" style="margin:-6px 0 14px">Edit mode — edit or delete a category or income source straight from its row. Deleting keeps past transactions in your history.</p>` : ''}
 
     <section class="hero" style="padding:16px">
       <span class="label">Spent this month</span>
@@ -2497,48 +2522,6 @@ function renderBudgets() {
     ${renderBudgetStats()}
 
     ${renderBudgetCalendar()}
-
-    <section class="section">
-      <div class="section-head">
-        <h2>Categories</h2>
-        <button class="ghost-btn compact" data-action="new-category">+ Add</button>
-      </div>
-      <div class="list">
-        ${categories.map((c) => `
-          <article class="budget-cat" data-action="edit-category" data-id="${c.id}">
-            ${budgetBar(c)}
-            ${budgetEdit ? `
-              <div class="row-actions">
-                <button class="mini-btn" type="button" data-action="edit-category" data-id="${c.id}" title="Edit category" aria-label="Edit ${escapeHtml(c.name)}">${icon('edit')}</button>
-                <button class="mini-btn danger" type="button" data-action="delete-category" data-id="${c.id}" data-count="${categoryUsage(c.id)}" title="Delete category" aria-label="Delete ${escapeHtml(c.name)}">${icon('trash')}</button>
-              </div>` : ''}
-          </article>
-        `).join('')}
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="section-head"><h2>Income sources</h2><button class="ghost-btn compact" data-action="new-source">+ Add</button></div>
-      <div class="list">
-        ${store.getSources().map((s) => {
-          const now = sourceNow[s.id] || 0
-          const prev = sourcePrev[s.id] || 0
-          return `
-          <article class="item" data-action="edit-source" data-id="${s.id}">
-            <span class="avatar source">${escapeHtml(s.name.charAt(0).toUpperCase())}</span>
-            <div class="body">
-              <div class="title">${escapeHtml(s.name)}</div>
-              <div class="meta">Last month ${money(prev)} · ${escapeHtml(store.monthLabel(month))} ${money(now)}</div>
-            </div>
-            ${budgetEdit ? `
-              <div class="row-actions">
-                <button class="mini-btn" type="button" data-action="edit-source" data-id="${s.id}" title="Edit source" aria-label="Edit ${escapeHtml(s.name)}">${icon('edit')}</button>
-                <button class="mini-btn danger" type="button" data-action="delete-source" data-id="${s.id}" data-count="${sourceUsage(s.id)}" title="Delete source" aria-label="Delete ${escapeHtml(s.name)}">${icon('trash')}</button>
-              </div>` : `<div class="amount mono">${money(prev)}</div>`}
-          </article>`
-        }).join('')}
-      </div>
-    </section>
   `
 }
 
@@ -2642,7 +2625,7 @@ function moreSection({ key, title, meta = '', action = '', actionLabel = '', bod
 
 // ---------- plan ----------
 
-// Assets, debts and recurring schedules live on their own tab.
+// Assets, debts, categories, income sources, goals and recurring schedules live on their own tab.
 function renderPlan() {
   const debts = store.debtSummary()
   const debtList = store.getDebts()
@@ -2650,14 +2633,92 @@ function renderPlan() {
   const assets = store.getAssets()
   const repeatCount = store.getRepeatingSchedules('income').length + store.getRepeatingSchedules('expense').length
   const worth = assets.filter((a) => !a.sold).reduce((s, a) => s + a.buyingPrice, 0)
+  const catTotals = store.categoryTotals(month)
+  const categories = store.getCategories().map((c) => ({ ...c, spent: catTotals[c.id] || 0 }))
+  const prevMonth = (() => {
+    const [y, m] = String(month).split('-').map(Number)
+    const d = new Date(y, m - 2, 1)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  })()
+  const sourceNow = store.sourceTotals(month)
+  const sourcePrev = store.sourceTotals(prevMonth)
+  const goals = store.getGoals(month)
+
   return `
-    <div class="topbar">
+    <div class="topbar topbar-inline">
       <div>
         <p class="kicker">Planning</p>
         <h1>Plan</h1>
       </div>
+      <div class="topbar-actions">
+        <button class="chip edit-toggle ${budgetEdit ? 'on' : ''}" type="button" data-action="toggle-budget-edit" aria-pressed="${budgetEdit ? 'true' : 'false'}">${budgetEdit ? icon('check') : icon('edit')}<span>${budgetEdit ? 'Done' : 'Edit'}</span></button>
+        ${monthNav()}
+      </div>
     </div>
-    <p class="muted tight">Assets, debts and repeated income &amp; expenses are kept together here.</p>
+    <p class="muted tight">Categories, income sources, goals, assets, debts and repeated income &amp; expenses are kept together here.</p>
+    ${budgetEdit ? `<p class="muted tight" style="margin:6px 0 0">Edit mode — edit or delete a category or income source straight from its row. Deleting keeps past transactions in your history.</p>` : ''}
+
+    ${moreSection({
+      key: 'plan-categories',
+      title: 'Categories',
+      meta: `${categories.length} categor${categories.length === 1 ? 'y' : 'ies'} · ${escapeHtml(store.monthLabel(month))}`,
+      action: 'new-category',
+      actionLabel: '+ Add',
+      body: `<div class="list">
+        ${categories.length ? categories.map((c) => `
+          <article class="budget-cat" data-action="edit-category" data-id="${c.id}">
+            ${budgetBar(c)}
+            ${budgetEdit ? `
+              <div class="row-actions">
+                <button class="mini-btn" type="button" data-action="edit-category" data-id="${c.id}" title="Edit category" aria-label="Edit ${escapeHtml(c.name)}">${icon('edit')}</button>
+                <button class="mini-btn danger" type="button" data-action="delete-category" data-id="${c.id}" data-count="${categoryUsage(c.id)}" title="Delete category" aria-label="Delete ${escapeHtml(c.name)}">${icon('trash')}</button>
+              </div>` : ''}
+          </article>
+        `).join('') : emptyState('No categories yet. Add one to plan your spending.', 'tag')}
+      </div>`
+    })}
+
+    ${moreSection({
+      key: 'plan-sources',
+      title: 'Income sources',
+      meta: `${store.getSources().length} source${store.getSources().length === 1 ? '' : 's'}`,
+      action: 'new-source',
+      actionLabel: '+ Add',
+      body: `<div class="list">
+        ${store.getSources().length ? store.getSources().map((s) => {
+          const now = sourceNow[s.id] || 0
+          const prev = sourcePrev[s.id] || 0
+          return `
+          <article class="item" data-action="edit-source" data-id="${s.id}">
+            <span class="avatar source">${escapeHtml(s.name.charAt(0).toUpperCase())}</span>
+            <div class="body">
+              <div class="title">${escapeHtml(s.name)}</div>
+              <div class="meta">Last month ${money(prev)} · ${escapeHtml(store.monthLabel(month))} ${money(now)}</div>
+            </div>
+            ${budgetEdit ? `
+              <div class="row-actions">
+                <button class="mini-btn" type="button" data-action="edit-source" data-id="${s.id}" title="Edit source" aria-label="Edit ${escapeHtml(s.name)}">${icon('edit')}</button>
+                <button class="mini-btn danger" type="button" data-action="delete-source" data-id="${s.id}" data-count="${sourceUsage(s.id)}" title="Delete source" aria-label="Delete ${escapeHtml(s.name)}">${icon('trash')}</button>
+              </div>` : `<div class="amount mono">${money(prev)}</div>`}
+          </article>`
+        }).join('') : emptyState('No income sources yet.', 'tag')}
+      </div>`
+    })}
+
+    ${moreSection({
+      key: 'plan-goals',
+      title: 'Monthly goals',
+      meta: `${goals.length} goal${goals.length === 1 ? '' : 's'} · ${escapeHtml(store.monthLabel(month))}`,
+      action: 'new-goal',
+      actionLabel: '+ Add',
+      body: `
+        <p class="muted tight" style="margin:0 0 10px">Optional monthly limits — an expense that would pass a goal's limit is blocked, or asks first.</p>
+        <div class="list">
+          ${goals.length ? goals.map(goalCard).join('') : emptyState(`No goals for ${escapeHtml(store.monthLabel(month))}. Add a monthly limit to keep spending in check.`, 'target')}
+        </div>
+        ${(() => { const over = goals.filter((g) => g.progress.over > 0).length; const near = goals.filter((g) => g.progress.hit && g.progress.over === 0).length; const bits = []; if (over) bits.push(`${over} over the limit`); if (near) bits.push(`${near} at the limit`); return bits.length ? `<p class="goal-alert">${icon('warn')}<span>${bits.join(' · ')}</span></p>` : '' })()}
+      `
+    })}
 
     ${moreSection({
       key: 'plan-assets',
@@ -3743,12 +3804,25 @@ function render() {
   if (!appReady) {
     app.innerHTML = `
       <div class="app-shell">
-        <main>
-          <div class="boot-loading" role="status" aria-live="polite">
-            <span class="boot-spinner" aria-hidden="true"></span>
-            <p>Loading your data…</p>
+        <main aria-busy="true">
+          <div class="boot-skel" role="status" aria-live="polite" aria-label="Loading your data">
+            <div class="skel skel-kicker"></div>
+            <div class="skel skel-title"></div>
+            <div class="skel skel-hero"></div>
+            <div class="skel-row">
+              <div class="skel skel-card"></div>
+              <div class="skel skel-card"></div>
+            </div>
+            <div class="skel skel-section"></div>
+            <div class="skel skel-line"></div>
+            <div class="skel skel-line"></div>
+            <div class="skel skel-line short"></div>
+            <p class="boot-skel-text">Loading your data…</p>
           </div>
         </main>
+        <nav class="tabbar tabs-6" aria-hidden="true">
+          ${['Home','Activity','Wallets','Budgets','Plan','More'].map((label) => `<span class="tab"><span class="skel skel-tab-ico"></span><span>${label}</span></span>`).join('')}
+        </nav>
       </div>`
     return
   }
@@ -3945,6 +4019,8 @@ document.addEventListener('click', (event) => {
   if (action === 'clear-search') { txSearch = ''; resetTxPage(); render(); return }
   if (action === 'tx-page-prev') { txPage = Math.max(1, txPage - 1); render(); return }
   if (action === 'tx-page-next') { txPage += 1; render(); return }
+  if (action === 'debt-page-prev') { debtPage = Math.max(1, debtPage - 1); render(); return }
+  if (action === 'debt-page-next') { debtPage += 1; render(); return }
   if (action === 'attachment-clear') {
     const section = actionEl.closest('[data-attachment-section]')
     if (section) {
@@ -4739,6 +4815,11 @@ document.addEventListener('change', (event) => {
   if (el && el.id === 'tx-page-select') {
     txPage = Math.max(1, Number(el.value) || 1)
     patchTxView()
+    return
+  }
+  if (el && el.id === 'debt-page-select') {
+    debtPage = Math.max(1, Number(el.value) || 1)
+    render()
     return
   }
   if (el && el.id === 'budget-exclude-wallets') {

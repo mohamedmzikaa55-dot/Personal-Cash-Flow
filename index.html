@@ -23,7 +23,34 @@
     <title>Personal Cash Flow</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="app-shell" aria-busy="true" data-boot="static">
+        <main>
+          <div class="boot-skel" role="status" aria-live="polite" aria-label="Loading your data">
+            <div class="skel skel-kicker"></div>
+            <div class="skel skel-title"></div>
+            <div class="skel skel-hero"></div>
+            <div class="skel-row">
+              <div class="skel skel-card"></div>
+              <div class="skel skel-card"></div>
+            </div>
+            <div class="skel skel-section"></div>
+            <div class="skel skel-line"></div>
+            <div class="skel skel-line"></div>
+            <div class="skel skel-line short"></div>
+            <p class="boot-skel-text">Loading your data…</p>
+          </div>
+        </main>
+        <nav class="tabbar tabs-6" aria-hidden="true">
+          <span class="tab"><span class="skel skel-tab-ico"></span><span>Home</span></span>
+          <span class="tab"><span class="skel skel-tab-ico"></span><span>Activity</span></span>
+          <span class="tab"><span class="skel skel-tab-ico"></span><span>Wallets</span></span>
+          <span class="tab"><span class="skel skel-tab-ico"></span><span>Budgets</span></span>
+          <span class="tab"><span class="skel skel-tab-ico"></span><span>Plan</span></span>
+          <span class="tab"><span class="skel skel-tab-ico"></span><span>More</span></span>
+        </nav>
+      </div>
+    </div>
     <!-- The toast lives outside #app on purpose: render() rebuilds #app on every
          action, so a toast inside it was destroyed the moment it appeared
          (any toast followed by render() never showed at all). -->
@@ -37,11 +64,12 @@
     <script type="module" src="./app.js"></script>
     <script>
       // Boot watchdog: if the app module never renders (it failed to load or
-      // crashed on start), reveal the recovery panel instead of a blank screen.
+      // crashed on start), reveal the recovery panel instead of a stuck skeleton.
       window.setTimeout(function () {
         var shell = document.getElementById('app')
         var panel = document.getElementById('boot-error')
-        if (panel && shell && !shell.hasChildNodes()) panel.hidden = false
+        var stillStatic = shell && shell.querySelector('[data-boot="static"]')
+        if (panel && shell && (!shell.hasChildNodes() || stillStatic)) panel.hidden = false
       }, 6000)
     </script>
   </body>
