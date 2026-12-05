@@ -28,6 +28,7 @@ let txPage = 1
 // Debts and Receivables list: show 5 groups per page.
 const DEBT_PAGE_SIZE = 5
 let debtPage = 1
+let pendingSelected = new Set()
 // Wallet detail activity: show 6 transactions per page.
 const WALLET_TX_PAGE_SIZE = 6
 let walletTxPage = 1
@@ -1538,6 +1539,8 @@ function txRow(tx, walletId) {
 // One row in the Pending list: a transfer, or an income / expense saved as
 // pending. Releasing it marks the record as moved today.
 function pendingRow(rec) {
+  const key = `${rec.kind}:${rec.id}`
+  const checked = pendingSelected.has(key)
   const actions = `
       <div class="row-actions">
         <button class="mini-btn" data-action="edit-transaction" data-kind="${rec.kind}" data-id="${rec.id}" title="Edit" aria-label="Edit pending ${rec.kind}">${icon('edit')}</button>
@@ -1546,6 +1549,7 @@ function pendingRow(rec) {
   if (rec.kind === 'transfer') {
     return `
       <article class="item pending-row">
+        <label class="pending-select"><input type="checkbox" data-action="toggle-pending-select" data-key="${key}" ${checked ? 'checked' : ''} aria-label="Select pending transaction"></label>
         <span class="avatar pending-amber">${icon('up')}</span>
         <div class="body">
           <div class="title">${escapeHtml(store.walletName(rec.fromId) || '?')} → ${escapeHtml(store.walletName(rec.toId) || '?')}</div>
@@ -1566,6 +1570,7 @@ function pendingRow(rec) {
   ].map((bit) => escapeHtml(bit)).join(' · ') + itemsSummary(rec)
   return `
     <article class="item pending-row">
+      <label class="pending-select"><input type="checkbox" data-action="toggle-pending-select" data-key="${key}" ${checked ? 'checked' : ''} aria-label="Select pending transaction"></label>
       <span class="avatar pending-amber ${isIncome ? 'income' : 'expense'}">${icon(isIncome ? 'up' : 'down')}</span>
       <div class="body">
         <div class="title">${escapeHtml(rec.name)} <span class="badge gold">Pending</span></div>
@@ -1857,11 +1862,19 @@ function renderTransactions() {
     <section class="section pending-section" style="margin-top:18px">
       <div class="section-head">
         <h2><span class="pending-dot"></span> Pending (${pending.length})</h2>
-        <button class="ghost-btn compact pending-release-all" data-action="release-all-pending">Release All</button>
+        <div class="row-actions" style="gap:6px;flex-wrap:wrap">
+          <button class="ghost-btn compact" data-action="pending-select-all">Select all</button>
+          <button class="ghost-btn compact" data-action="pending-select-none">Clear</button>
+        </div>
       </div>
-      <p class="muted tight" style="margin-bottom:10px">Pending entries do not impact wallet balances until explicitly released into the ledger.</p>
+      <p class="muted tight" style="margin-bottom:10px">Pending entries do not impact wallet balances until explicitly released into the ledger. After release, balance snapshots are re-frozen.</p>
       <div class="list">
         ${pending.map(pendingRow).join('')}
+      </div>
+      <div class="row-actions" style="margin-top:10px;gap:8px;flex-wrap:wrap">
+        <button class="ghost-btn compact pending-release-all" data-action="release-selected-pending">Release selected</button>
+        <button class="ghost-btn compact danger" data-action="delete-selected-pending">Delete selected</button>
+        <button class="ghost-btn compact" data-action="release-all-pending">Release all</button>
       </div>
     </section>` : ''}
 
@@ -2852,6 +2865,19 @@ function renderMore() {
       </div>
       <button class="ghost-btn compact" data-action="set-theme">${settings.theme === 'light' ? 'Dark' : 'Light'} mode</button>
     </div>
+
+    <section class="hero" style="padding:16px; margin-bottom:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div style="display:flex;align-items:center;gap:12px;min-width:0">
+          <span class="avatar ${active ? (active.type === 'business' ? 'debt' : 'income') : 'wallet'}">${icon('person')}</span>
+          <div style="min-width:0">
+            <div class="title" style="margin:0">${active ? escapeHtml(active.name) : 'No active account'}</div>
+            <div class="meta">${active ? `${active.type === 'business' ? 'Business' : 'Personal'} account · data is stored per account` : 'Create an account to start using the app'}</div>
+          </div>
+        </div>
+        <button class="ghost-btn compact" data-action="${active ? 'set-active-account' : 'new-account'}" data-id="${active ? active.id : ''}" ${active ? 'disabled' : ''}>${active ? 'Active' : '+ Create'}</button>
+      </div>
+    </section>
 
     ${moreSection({
       key: 'account',
@@ -4563,18 +4589,54 @@ document.addEventListener('click', (event) => {
     render()
     return
   }
+  if (action === 'toggle-pending-select') {
+    const key = actionEl.dataset.key || ''
+    if (actionEl.checked) pendingSelected.add(key)
+    else pendingSelected.delete(key)
+    return
+  }
+  if (action === 'pending-select-all') {
+    store.getPending().forEach((r) => pendingSelected.add(`${r.kind}:${r.id}`))
+    render()
+    return
+  }
+  if (action === 'pending-select-none') {
+    pendingSelected.clear()
+    render()
+    return
+  }
+  if (action === 'release-selected-pending') {
+    const items = [...pendingSelected].map((k) => { const [kind, id] = k.split(':'); return { kind, id } })
+    if (!items.length) { toast('Select pending transactions first'); return }
+    const n = store.releasePendingRecords(items)
+    pendingSelected.clear()
+    toast(`Released ${n} transaction${n === 1 ? '' : 's'} (snapshots re-frozen)`)
+    render()
+    return
+  }
+  if (action === 'delete-selected-pending') {
+    const items = [...pendingSelected].map((k) => { const [kind, id] = k.split(':'); return { kind, id } })
+    if (!items.length) { toast('Select pending transactions first'); return }
+    if (!window.confirm(`Delete ${items.length} selected pending transaction${items.length === 1 ? '' : 's'}?`)) return
+    const n = store.deletePendingRecords(items)
+    pendingSelected.clear()
+    toast(`Deleted ${n} pending transaction${n === 1 ? '' : 's'}`)
+    render()
+    return
+  }
   if (action === 'release-pending') {
     const kind = actionEl.dataset.kind || 'transfer'
     store.updateTransaction(kind, actionEl.dataset.id, { pending: false, releasedDate: store.todayISO() })
-    toast('Released')
+    pendingSelected.delete(`${kind}:${actionEl.dataset.id}`)
+    toast('Released (snapshot re-frozen)')
     render()
     return
   }
   if (action === 'release-all-pending') {
     const waiting = store.getPending()
-    const today = store.todayISO()
-    waiting.forEach((rec) => store.updateTransaction(rec.kind, rec.id, { pending: false, releasedDate: today }))
-    toast(`Released ${waiting.length} transaction${waiting.length === 1 ? '' : 's'}`)
+    const n = store.releasePendingRecords(waiting.map((r) => ({ kind: r.kind, id: r.id })))
+    pendingSelected.clear()
+    toast(`Released ${n} transaction${n === 1 ? '' : 's'} (snapshots re-frozen)`)
     render()
     return
   }
@@ -5236,6 +5298,7 @@ async function boot() {
   if (stale) store.refreshRate().then((res) => { if (res.ok) render() })
 }
 
+window.addEventListener('pcf:synced', () => { if (appReady && !modal) { render() } })
 boot()
 
 let swReg = null

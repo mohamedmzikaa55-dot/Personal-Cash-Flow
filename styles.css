@@ -4176,3 +4176,8 @@ body.tutorial-open {
 .tutorial-float { z-index: 1202; pointer-events: auto; position: fixed; max-width: 520px; }
 .tutorial-card.tutorial-float { margin: 0 auto; }
 body.tutorial-open .app-shell { filter: saturate(0.8); }
+
+/* Light mode: expense arrow/icon must be red */
+:root[data-theme='light'] .avatar.expense { background: rgba(220, 38, 38, 0.10); color: #dc2626; }
+:root[data-theme='light'] .tile.expense .tile-label,
+:root[data-theme='light'] .tile.expense .tile-figure { color: #dc2626; }

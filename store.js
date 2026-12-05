@@ -808,6 +808,26 @@ let loadFailed = false
 // Memoized derived lists for large datasets (20k+ transactions). Invalidated on any save/init/restore.
 let txCache = null
 function invalidateCaches() { txCache = null }
+let bc = null
+const syncId = Math.random().toString(36).slice(2)
+function setupSync() {
+  try {
+    bc = new BroadcastChannel('pcf-sync')
+    bc.onmessage = async (e) => {
+      if (!e?.data || e.data.type !== 'changed' || e.data.from === syncId) return
+      try {
+        const loaded = await backend.load()
+        if (loaded && loaded.data && typeof loaded.data === 'object') {
+          state = migrate(loaded.data)
+          hydrateAttachments(loaded.attachmentData)
+          invalidateCaches()
+          try { window.dispatchEvent(new CustomEvent('pcf:synced')) } catch {}
+        }
+      } catch {}
+    }
+  } catch { bc = null }
+}
+function postSync() { try { bc && bc.postMessage({ type: 'changed', from: syncId }) } catch {} }
 
 function readLegacy() {
   try {
@@ -895,6 +915,7 @@ async function init() {
   ready = true
   invalidateCaches()
   extendRecurringSeries()
+  setupSync()
 }
 
 function reportSaveError(err) {
@@ -906,6 +927,7 @@ function reportSaveError(err) {
 async function writeState() {
   if (!backend) return
   await backend.save(state)
+  postSync()
 }
 
 function save() {
@@ -2272,6 +2294,39 @@ export const store = {
     if (kind === 'expense') return state.expenses.find((r) => r.id === id) || null
     if (kind === 'transfer') return state.transfers.find((r) => r.id === id) || null
     return null
+  },
+  releasePendingRecords(items) {
+    const today = todayISO()
+    let n = 0
+    ;(items || []).forEach(({ kind, id }) => {
+      const target = this.findTransaction(kind, id)
+      if (!target || !target.pending) return
+      target.pending = false
+      target.releasedDate = today
+      n++
+    })
+    if (n) { refreshBalanceSnapshots(); save() }
+    return n
+  },
+  deletePendingRecords(items) {
+    let n = 0
+    ;(items || []).forEach(({ kind, id }) => {
+      if (kind === 'income') {
+        const before = state.incomes.length
+        state.incomes = state.incomes.filter((r) => !(r.id === id && r.pending))
+        if (state.incomes.length !== before) n++
+      } else if (kind === 'expense') {
+        const before = state.expenses.length
+        state.expenses = state.expenses.filter((r) => !(r.id === id && r.pending))
+        if (state.expenses.length !== before) n++
+      } else if (kind === 'transfer') {
+        const before = state.transfers.length
+        state.transfers = state.transfers.filter((r) => !(r.id === id && r.pending))
+        if (state.transfers.length !== before) n++
+      }
+    })
+    if (n) { refreshBalanceSnapshots(); save() }
+    return n
   },
   addIncome(fields) {
     const acc = currentAccountId()
