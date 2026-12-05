@@ -3857,16 +3857,34 @@ function render() {
       </div>`
     return
   }
-  const showFab = screen !== 'more' && !walletDetail
+  const activeAccount = store.getActiveAccount()
+  const needsAccount = !activeAccount && screen !== 'more'
+  const showFab = screen !== 'more' && !walletDetail && !needsAccount
   app.innerHTML = `
     <div class="app-shell">
       <main>
+        ${needsAccount ? `
+          <div class="topbar">
+            <div>
+              <p class="kicker">Welcome</p>
+              <h1>Create an account</h1>
+            </div>
+          </div>
+          <section class="hero" style="padding:18px">
+            <p class="muted" style="margin:0 0 12px">You need an account before adding wallets and transactions. Accounts keep your wallets and transactions separate.</p>
+            <button class="primary-btn" type="button" data-action="new-account">Create account</button>
+          </section>
+          <section class="section">
+            <div class="list">${emptyState('No account yet. Create one to get started.', 'wallet')}</div>
+          </section>
+        ` : `
         ${screen === 'home' ? renderDashboard() : ''}
         ${screen === 'activity' ? renderTransactions() : ''}
         ${screen === 'wallets' ? (walletDetail ? renderWalletDetail() : renderWallets()) : ''}
         ${screen === 'budgets' ? renderBudgets() : ''}
         ${screen === 'plan' ? renderPlan() : ''}
         ${screen === 'more' ? renderMore() : ''}
+        `}
       </main>
       ${showFab ? `<button class="fab" data-action="open-add" aria-label="Add income, expense, transfer, debt or wallet">${icon('plus')}</button>` : ''}
       <nav class="tabbar tabs-6">
@@ -4299,7 +4317,11 @@ document.addEventListener('click', (event) => {
   }
 
   if (action === 'open-wallet') { openWalletDetail(actionEl.dataset.id); return }
-  if (action === 'open-add') { openModal('choose', null); return }
+  if (action === 'open-add') {
+    if (!store.getActiveAccount()) { toast('Create an account first'); openModal('account', {}); return }
+    openModal('choose', null)
+    return
+  }
   if (action === 'open-tutorial') { openTutorial(); return }
   const opens = {
     'new-wallet': 'wallet', 'edit-wallet': 'wallet',
@@ -4313,6 +4335,11 @@ document.addEventListener('click', (event) => {
   if (opens[action]) {
     const kind = opens[action]
     const id = actionEl.dataset.id
+    if (!id && kind !== 'account' && !store.getActiveAccount()) {
+      toast('Create an account first')
+      openModal('account', {})
+      return
+    }
     // Opening from the "+" sheet replaces it so Back does not stack sheets.
     openModal(kind, id ? (findRecord(kind, id) || {}) : {}, modal === 'choose')
     return
@@ -4321,10 +4348,22 @@ document.addEventListener('click', (event) => {
   // Choosing a type from the "+" sheet replaces the sheet, so it does not add
   // a second history layer.
   const fromChoose = modal === 'choose'
-  if (action === 'open-income') { openModal('income', {}, fromChoose); return }
-  if (action === 'open-expense') { openModal('expense', {}, fromChoose); return }
-  if (action === 'open-transfer') { openModal('transfer', {}, fromChoose); return }
-  if (action === 'open-debt') { openModal('debt', {}, fromChoose); return }
+  if (action === 'open-income') {
+    if (!store.getActiveAccount()) { toast('Create an account first'); openModal('account', {}); return }
+    openModal('income', {}, fromChoose); return
+  }
+  if (action === 'open-expense') {
+    if (!store.getActiveAccount()) { toast('Create an account first'); openModal('account', {}); return }
+    openModal('expense', {}, fromChoose); return
+  }
+  if (action === 'open-transfer') {
+    if (!store.getActiveAccount()) { toast('Create an account first'); openModal('account', {}); return }
+    openModal('transfer', {}, fromChoose); return
+  }
+  if (action === 'open-debt') {
+    if (!store.getActiveAccount()) { toast('Create an account first'); openModal('account', {}); return }
+    openModal('debt', {}, fromChoose); return
+  }
   if (action === 'debt-collect' || action === 'debt-return') {
     const src = store.findDebt(actionEl.dataset.id)
     if (!src) return

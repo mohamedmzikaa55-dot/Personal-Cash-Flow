@@ -337,6 +337,7 @@ function normalizeWallet(wallet) {
   const first = currencies[0] || null
   return {
     id: wallet.id || uid('w'),
+    accountId: str(wallet.accountId, 60),
     name: str(wallet.name, 60) || 'Wallet',
     type: WALLET_TYPES.includes(wallet.type) ? wallet.type : 'In Hand',
     status: WALLET_STATUS.includes(wallet.status) ? wallet.status : 'Available',
@@ -364,6 +365,7 @@ function normalizeWallet(wallet) {
 function normalizeCategory(category, index) {
   return {
     id: category.id || uid('c'),
+    accountId: str(category.accountId, 60),
     name: str(category.name, 40) || 'Category',
     budget: Math.max(0, parseMoney(category.budget)),
     color: clampColor(category.color, index || 0),
@@ -372,7 +374,7 @@ function normalizeCategory(category, index) {
 }
 
 function normalizeSource(source) {
-  return { id: source.id || uid('s'), name: str(source.name, 60) || 'Source' }
+  return { id: source.id || uid('s'), accountId: str(source.accountId, 60), name: str(source.name, 60) || 'Source' }
 }
 
 function normalizeAccount(account) {
@@ -429,6 +431,7 @@ function storedBalance(value) {
 function baseRecord(rec) {
   return {
     id: rec.id || uid('t'),
+    accountId: str(rec.accountId, 60),
     name: str(rec.name, 120) || 'Entry',
     ...moneyFields(rec),
     // Main-currency wallet balance captured the moment this record was saved.
@@ -515,6 +518,7 @@ function normalizeTransfer(rec) {
     : Math.abs(parseMoney(rec.fee))
   return {
     id: rec.id || uid('tr'),
+    accountId: str(rec.accountId, 60),
     ...money,
     fee,
     originalFee,
@@ -538,6 +542,7 @@ function normalizeAsset(asset) {
   const selling = parseMoney(asset.sellingPrice)
   return {
     id: asset.id || uid('a'),
+    accountId: str(asset.accountId, 60),
     name: str(asset.name, 120) || 'Asset',
     buyingPrice: Math.abs(parseMoney(asset.buyingPrice)),
     sellingPrice: Math.abs(selling),
@@ -574,6 +579,7 @@ function normalizeDebt(debt) {
   const linked = direction === 'Collect' || direction === 'Return'
   return {
     id: debt.id || uid('d'),
+    accountId: str(debt.accountId, 60),
     // A short description of what the debt was for, plus a phone / reference
     // number kept with the person.
     name: str(debt.name != null ? debt.name : debt.description, 120),
@@ -613,6 +619,7 @@ function normalizeGoalMonth(value) {
 function normalizeGoal(goal) {
   return {
     id: goal.id || uid('g'),
+    accountId: str(goal.accountId, 60),
     name: str(goal.name, 60) || 'Monthly goal',
     limit: Math.max(0, parseMoney(goal.limit)),
     walletId: str(goal.walletId, 60),
@@ -648,9 +655,9 @@ function defaultState() {
       activeAccountId: ''
     },
     accounts: [],
-    wallets: DEFAULT_WALLETS.map(normalizeWallet),
-    categories: DEFAULT_CATEGORIES.map(normalizeCategory),
-    sources: DEFAULT_SOURCES.map((name) => normalizeSource({ name })),
+    wallets: [],
+    categories: [],
+    sources: [],
     goals: [],
     incomes: [],
     expenses: [],
@@ -738,15 +745,27 @@ function migrate(raw) {
   }
   if (Array.isArray(raw.sources)) out.sources = raw.sources.map(normalizeSource)
   out.accounts = Array.isArray(raw.accounts) ? raw.accounts.map(normalizeAccount) : []
-  if (!out.accounts.some((a) => a.id === out.settings.activeAccountId)) {
-    out.settings.activeAccountId = out.accounts.length ? out.accounts[0].id : ''
-  }
   out.goals = Array.isArray(raw.goals) ? raw.goals.map(normalizeGoal) : []
   out.incomes = Array.isArray(raw.incomes) ? raw.incomes.map(normalizeIncome) : []
   out.expenses = Array.isArray(raw.expenses) ? raw.expenses.map(normalizeExpense) : []
   out.transfers = Array.isArray(raw.transfers) ? raw.transfers.map(normalizeTransfer) : []
   out.assets = Array.isArray(raw.assets) ? raw.assets.map(normalizeAsset) : []
   out.debts = Array.isArray(raw.debts) ? raw.debts.map(normalizeDebt) : []
+
+  // Accounts are required. Legacy data (before accounts existed) is attached to a default account.
+  const hasData = out.wallets.length || out.incomes.length || out.expenses.length || out.transfers.length || out.debts.length || out.assets.length || out.categories.length || out.sources.length || out.goals.length
+  if (!out.accounts.length && hasData) {
+    out.accounts = [normalizeAccount({ id: 'ac_default', name: 'Personal', type: 'personal' })]
+  }
+  if (!out.accounts.some((a) => a.id === out.settings.activeAccountId)) {
+    out.settings.activeAccountId = out.accounts.length ? out.accounts[0].id : ''
+  }
+  const defaultAccountId = out.settings.activeAccountId || (out.accounts[0] && out.accounts[0].id) || ''
+  const attachAccount = (list) => { list.forEach((r) => { if (r && !r.accountId) r.accountId = defaultAccountId }) }
+  if (defaultAccountId) {
+    attachAccount(out.wallets); attachAccount(out.categories); attachAccount(out.sources); attachAccount(out.goals)
+    attachAccount(out.incomes); attachAccount(out.expenses); attachAccount(out.transfers); attachAccount(out.assets); attachAccount(out.debts)
+  }
   // An old update path once let the same save run twice, which wrote the same
   // record twice and made the wallet charge it again. Drop exact doubles —
   // same kind, fields AND created within two seconds of each other — while
@@ -1364,7 +1383,7 @@ function walletSpendableExcluding(id, amount) {
 function walletTotals() {
   const acc = { main: 0, allowable: 0, foreign: 0, unrated: 0, currencies: [], excluded: 0, excludedCount: 0 }
   const seen = {}
-  state.wallets.forEach((w) => {
+  state.wallets.filter(inCurrentAccount).forEach((w) => {
     if (w.excluded) {
       acc.excluded += walletTotal(w.id)
       acc.excludedCount += 1
@@ -1409,9 +1428,9 @@ function walletTotals() {
 function monthItems(month) {
   const inMonth = (date) => monthKey(date) === month
   return {
-    incomes: state.incomes.filter((r) => inMonth(effectiveDate(r)) && isDue(r) && isActive(r) && recordCounts(r) && !walletExcluded(r)),
-    expenses: state.expenses.filter((r) => inMonth(effectiveDate(r)) && isDue(r) && isActive(r) && recordCounts(r) && !walletExcluded(r)),
-    transfers: state.transfers.filter((r) => inMonth(effectiveDate(r)) && isDue(r) && recordCounts(r))
+    incomes: state.incomes.filter((r) => inCurrentAccount(r) && inMonth(effectiveDate(r)) && isDue(r) && isActive(r) && recordCounts(r) && !walletExcluded(r)),
+    expenses: state.expenses.filter((r) => inCurrentAccount(r) && inMonth(effectiveDate(r)) && isDue(r) && isActive(r) && recordCounts(r) && !walletExcluded(r)),
+    transfers: state.transfers.filter((r) => inCurrentAccount(r) && inMonth(effectiveDate(r)) && isDue(r) && recordCounts(r))
   }
 }
 
@@ -1427,7 +1446,7 @@ function monthSummary(month) {
 function categoryTotals(month) {
   const totals = {}
   state.expenses.forEach((r) => {
-    if (monthKey(effectiveDate(r)) !== month || !isDue(r) || !isActive(r) || !recordCounts(r) || walletExcluded(r)) return
+    if (!inCurrentAccount(r) || monthKey(effectiveDate(r)) !== month || !isDue(r) || !isActive(r) || !recordCounts(r) || walletExcluded(r)) return
     totals[r.categoryId] = (totals[r.categoryId] || 0) + r.amount
   })
   return totals
@@ -1436,7 +1455,7 @@ function categoryTotals(month) {
 function sourceTotals(month) {
   const totals = {}
   state.incomes.forEach((r) => {
-    if (monthKey(effectiveDate(r)) !== month || !isDue(r) || !isActive(r) || !recordCounts(r) || walletExcluded(r)) return
+    if (!inCurrentAccount(r) || monthKey(effectiveDate(r)) !== month || !isDue(r) || !isActive(r) || !recordCounts(r) || walletExcluded(r)) return
     totals[r.sourceId] = (totals[r.sourceId] || 0) + r.amount
   })
   return totals
@@ -1510,22 +1529,31 @@ function goalsHitByExpense(fields, excludeTxId) {
   return hits
 }
 
+function currentAccountId() { return str(state.settings.activeAccountId, 60) }
+function inCurrentAccount(rec) {
+  const id = currentAccountId()
+  if (!id) return false
+  return str(rec && rec.accountId, 60) === id
+}
+
 function allTransactions() {
   // Cache the merged+sorted list. With large histories (20k+ records) this avoids
   // rebuilding and re-sorting on every render/filter call. Invalidated on save/init.
   if (txCache) return txCache
   const list = []
+  const acc = currentAccountId()
+  if (!acc) { txCache = list; return list }
   for (let i = 0; i < state.incomes.length; i++) {
     const r = state.incomes[i]
-    if (isDue(r) && isActive(r) && recordCounts(r)) list.push({ ...r, kind: 'income', effDate: effectiveDate(r) })
+    if (str(r.accountId, 60) === acc && isDue(r) && isActive(r) && recordCounts(r)) list.push({ ...r, kind: 'income', effDate: effectiveDate(r) })
   }
   for (let i = 0; i < state.expenses.length; i++) {
     const r = state.expenses[i]
-    if (isDue(r) && isActive(r) && recordCounts(r)) list.push({ ...r, kind: 'expense', effDate: effectiveDate(r) })
+    if (str(r.accountId, 60) === acc && isDue(r) && isActive(r) && recordCounts(r)) list.push({ ...r, kind: 'expense', effDate: effectiveDate(r) })
   }
   for (let i = 0; i < state.transfers.length; i++) {
     const t = state.transfers[i]
-    if (isDue(t) && recordCounts(t)) list.push({ ...t, kind: 'transfer', effDate: effectiveDate(t) })
+    if (str(t.accountId, 60) === acc && isDue(t) && recordCounts(t)) list.push({ ...t, kind: 'transfer', effDate: effectiveDate(t) })
   }
   list.sort((a, b) => {
     const da = a.effDate || a.date
@@ -1545,7 +1573,7 @@ function byDateTimeAsc(a, b) {
 }
 
 function allScheduleGroups(kind) {
-  const records = kind === 'income' ? state.incomes : state.expenses
+  const records = (kind === 'income' ? state.incomes : state.expenses).filter(inCurrentAccount)
   const groups = new Map()
 
   records.forEach((record) => {
@@ -1603,7 +1631,7 @@ function nextScheduledAt() {
 // collected) and what you still owe (Borrow not yet returned).
 function debtSummary() {
   const totals = { Lent: 0, Collect: 0, Borrow: 0, Return: 0 }
-  state.debts.forEach((d) => { totals[d.direction] = (totals[d.direction] || 0) + d.amount })
+  state.debts.filter(inCurrentAccount).forEach((d) => { totals[d.direction] = (totals[d.direction] || 0) + d.amount })
   return {
     lent: round2(totals.Lent),
     collected: round2(totals.Collect),
@@ -1619,7 +1647,7 @@ function debtSummary() {
 // that person.
 function debtPeople() {
   const rows = new Map()
-  state.debts.forEach((d) => {
+  state.debts.filter(inCurrentAccount).forEach((d) => {
     const person = d.person || 'Someone'
     if (!rows.has(person)) {
       rows.set(person, { person, lent: 0, collected: 0, borrowed: 0, returned: 0, count: 0, last: '' })
@@ -1646,10 +1674,10 @@ function debtPeople() {
 function netWorth() {
   const totals = walletTotals()
   const cash = round2(totals.main + totals.allowable + totals.foreign)
-  const assets = state.assets.filter((a) => !a.sold).reduce((sum, a) => sum + a.buyingPrice, 0)
+  const assets = state.assets.filter((a) => inCurrentAccount(a) && !a.sold).reduce((sum, a) => sum + a.buyingPrice, 0)
   // Only debts that moved a wallet are counted, so an "exclude from wallet"
   // Lent / Borrow never inflates or deflates the net worth.
-  const counted = state.debts.filter(debtAffectsWallet)
+  const counted = state.debts.filter((d) => inCurrentAccount(d) && debtAffectsWallet(d))
   const lent = counted.filter((d) => d.direction === 'Lent').reduce((sum, d) => sum + d.amount, 0)
   const collected = counted.filter((d) => d.direction === 'Collect').reduce((sum, d) => sum + d.amount, 0)
   const borrowed = counted.filter((d) => d.direction === 'Borrow').reduce((sum, d) => sum + d.amount, 0)
@@ -2053,7 +2081,7 @@ export const store = {
 
   // Wallets
   getWallets() {
-    return state.wallets.map((w) => ({ ...w, current: walletBalance(w.id) }))
+    return state.wallets.filter(inCurrentAccount).map((w) => ({ ...w, current: walletBalance(w.id) }))
   },
   findWallet(id) {
     return state.wallets.find((w) => w.id === id) || null
@@ -2106,7 +2134,9 @@ export const store = {
     return all.filter((c, i) => all.indexOf(c) === i)
   },
   addWallet(fields) {
-    const wallet = normalizeWallet(fields)
+    const acc = currentAccountId()
+    if (!acc) return null
+    const wallet = normalizeWallet({ ...fields, accountId: acc })
     state.wallets.push(wallet)
     save()
     return wallet
@@ -2143,14 +2173,16 @@ export const store = {
 
   // Categories / budgets
   getCategories() {
-    return state.categories.map((c) => ({ ...c }))
+    return state.categories.filter(inCurrentAccount).map((c) => ({ ...c }))
   },
   findCategory(id) {
     return state.categories.find((c) => c.id === id) || null
   },
   categoryName,
   addCategory(fields) {
-    const category = normalizeCategory(fields, state.categories.length)
+    const acc = currentAccountId()
+    if (!acc) return null
+    const category = normalizeCategory({ ...fields, accountId: acc }, state.categories.filter(inCurrentAccount).length)
     state.categories.push(category)
     save()
     return category
@@ -2171,11 +2203,13 @@ export const store = {
 
   // Income sources
   getSources() {
-    return state.sources.map((s) => ({ ...s }))
+    return state.sources.filter(inCurrentAccount).map((s) => ({ ...s }))
   },
   sourceName,
   addSource(fields) {
-    const source = normalizeSource(fields)
+    const acc = currentAccountId()
+    if (!acc) return null
+    const source = normalizeSource({ ...fields, accountId: acc })
     state.sources.push(source)
     save()
     return source
@@ -2197,21 +2231,21 @@ export const store = {
 
   // Transactions
   getIncomes() {
-    return state.incomes.slice().sort((a, b) => (a.date < b.date ? 1 : -1))
+    return state.incomes.filter(inCurrentAccount).slice().sort((a, b) => (a.date < b.date ? 1 : -1))
   },
   getExpenses() {
-    return state.expenses.slice().sort((a, b) => (a.date < b.date ? 1 : -1))
+    return state.expenses.filter(inCurrentAccount).slice().sort((a, b) => (a.date < b.date ? 1 : -1))
   },
   getTransfers() {
-    return state.transfers.slice().sort((a, b) => (a.date < b.date ? 1 : -1))
+    return state.transfers.filter(inCurrentAccount).slice().sort((a, b) => (a.date < b.date ? 1 : -1))
   },
   // Everything waiting to be released: transfers, income and expense that were
   // saved as pending. They stay out of balances and totals until released.
   getPending() {
     const rows = [
-      ...state.transfers.filter((t) => t.pending).map((t) => ({ ...t, kind: 'transfer' })),
-      ...state.incomes.filter((r) => r.pending).map((r) => ({ ...r, kind: 'income' })),
-      ...state.expenses.filter((r) => r.pending).map((r) => ({ ...r, kind: 'expense' }))
+      ...state.transfers.filter((t) => inCurrentAccount(t) && t.pending).map((t) => ({ ...t, kind: 'transfer' })),
+      ...state.incomes.filter((r) => inCurrentAccount(r) && r.pending).map((r) => ({ ...r, kind: 'income' })),
+      ...state.expenses.filter((r) => inCurrentAccount(r) && r.pending).map((r) => ({ ...r, kind: 'expense' }))
     ]
     return rows.sort(byDateTimeAsc)
   },
@@ -2240,9 +2274,11 @@ export const store = {
     return null
   },
   addIncome(fields) {
+    const acc = currentAccountId()
+    if (!acc) return null
     const dates = recurringDates(fields)
     const repeatGroupId = fields.repeat && fields.repeat !== 'none' ? uid('rp') : ''
-    const made = dates.map((date, index) => normalizeIncome({ ...fields, repeatGroupId, date, attachment: index === 0 ? fields.attachment : null, name: fields.name || sourceName(fields.sourceId) || 'Income' }))
+    const made = dates.map((date, index) => normalizeIncome({ ...fields, accountId: acc, repeatGroupId, date, attachment: index === 0 ? fields.attachment : null, name: fields.name || sourceName(fields.sourceId) || 'Income' }))
     state.incomes.push(...made)
     made.forEach((rec) => ensureWalletCurrency(rec.walletId, rec.currency))
     made.forEach((rec) => stampBalanceAfter(rec, 'income'))
@@ -2250,9 +2286,11 @@ export const store = {
     return made[0]
   },
   addExpense(fields) {
+    const acc = currentAccountId()
+    if (!acc) return null
     const dates = recurringDates(fields)
     const repeatGroupId = fields.repeat && fields.repeat !== 'none' ? uid('rp') : ''
-    const made = dates.map((date, index) => normalizeExpense({ ...fields, repeatGroupId, date, attachment: index === 0 ? fields.attachment : null, name: fields.name || categoryName(fields.categoryId) || 'Expense' }))
+    const made = dates.map((date, index) => normalizeExpense({ ...fields, accountId: acc, repeatGroupId, date, attachment: index === 0 ? fields.attachment : null, name: fields.name || categoryName(fields.categoryId) || 'Expense' }))
     state.expenses.push(...made)
     made.forEach((rec) => ensureWalletCurrency(rec.walletId, rec.currency))
     made.forEach((rec) => stampBalanceAfter(rec, 'expense'))
@@ -2260,7 +2298,9 @@ export const store = {
     return made[0]
   },
   addTransfer(fields) {
-    const rec = normalizeTransfer(fields)
+    const acc = currentAccountId()
+    if (!acc) return null
+    const rec = normalizeTransfer({ ...fields, accountId: acc })
     state.transfers.push(rec)
     stampBalanceAfter(rec, 'transfer')
     save()
@@ -2366,6 +2406,14 @@ export const store = {
     const account = normalizeAccount(fields)
     state.accounts.push(account)
     if (!state.settings.activeAccountId || fields.active === true) state.settings.activeAccountId = account.id
+    // First account on a fresh app: seed starter wallets/categories/sources for convenience.
+    const accId = account.id
+    const hasAnyData = state.wallets.length || state.categories.length || state.sources.length || state.incomes.length || state.expenses.length || state.transfers.length || state.debts.length || state.assets.length || state.goals.length
+    if (state.accounts.length === 1 && !hasAnyData) {
+      state.wallets = DEFAULT_WALLETS.map((w) => normalizeWallet({ ...w, accountId: accId }))
+      state.categories = DEFAULT_CATEGORIES.map((c, i) => normalizeCategory({ ...c, accountId: accId }, i))
+      state.sources = DEFAULT_SOURCES.map((name) => normalizeSource({ name, accountId: accId }))
+    }
     save()
     return account
   },
@@ -2378,9 +2426,21 @@ export const store = {
   },
   removeAccount(id) {
     state.accounts = state.accounts.filter((a) => a.id !== id)
+    // Remove records that belonged to the deleted account.
+    const keep = (r) => str(r.accountId, 60) !== id
+    state.wallets = state.wallets.filter(keep)
+    state.categories = state.categories.filter(keep)
+    state.sources = state.sources.filter(keep)
+    state.goals = state.goals.filter(keep)
+    state.incomes = state.incomes.filter(keep)
+    state.expenses = state.expenses.filter(keep)
+    state.transfers = state.transfers.filter(keep)
+    state.assets = state.assets.filter(keep)
+    state.debts = state.debts.filter(keep)
     if (state.settings.activeAccountId === id) {
       state.settings.activeAccountId = state.accounts.length ? state.accounts[0].id : ''
     }
+    refreshBalanceSnapshots()
     save()
   },
   setActiveAccount(id) {
@@ -2391,10 +2451,12 @@ export const store = {
 
   // Assets
   getAssets() {
-    return state.assets.map((a) => ({ ...a }))
+    return state.assets.filter(inCurrentAccount).map((a) => ({ ...a }))
   },
   addAsset(fields) {
-    const asset = normalizeAsset(fields)
+    const acc = currentAccountId()
+    if (!acc) return null
+    const asset = normalizeAsset({ ...fields, accountId: acc })
     state.assets.push(asset)
     save()
     return asset
@@ -2413,7 +2475,7 @@ export const store = {
 
   // Debts
   getDebts() {
-    return state.debts.slice().sort((a, b) => {
+    return state.debts.filter(inCurrentAccount).slice().sort((a, b) => {
       const da = a.date || ''
       const db = b.date || ''
       return da === db
@@ -2429,7 +2491,7 @@ export const store = {
   openDebtParents(direction) {
     const want = direction === 'Collect' ? 'Lent' : 'Borrow'
     return state.debts
-      .filter((d) => d.direction === want)
+      .filter((d) => inCurrentAccount(d) && d.direction === want)
       .map(debtWithProgress)
       .filter((d) => d.status === 'Open' && d.remaining > 0.005)
   },
@@ -2437,7 +2499,9 @@ export const store = {
   debtStatus,
   debtSettledAmount,
   addDebt(fields) {
-    const debt = normalizeDebt(fields)
+    const acc = currentAccountId()
+    if (!acc) return null
+    const debt = normalizeDebt({ ...fields, accountId: acc })
     state.debts.push(debt)
     stampBalanceAfter(debt, 'debt')
     save()
@@ -2465,7 +2529,7 @@ export const store = {
     // Goals pinned to another month stay out of this view; goals without a
     // month are shown everywhere.
     return state.goals
-      .filter((g) => !g.month || g.month === target)
+      .filter((g) => inCurrentAccount(g) && (!g.month || g.month === target))
       .map((g) => ({ ...g, progress: goalProgress(g, target), scope: goalScopeText(g) }))
   },
   findGoal(id) {
@@ -2475,7 +2539,9 @@ export const store = {
   goalScopeText,
   goalsHitByExpense,
   addGoal(fields) {
-    const goal = normalizeGoal(fields)
+    const acc = currentAccountId()
+    if (!acc) return null
+    const goal = normalizeGoal({ ...fields, accountId: acc })
     state.goals.push(goal)
     save()
     return goal
@@ -2514,7 +2580,7 @@ export const store = {
     const add = (list, field) => {
       for (let i = 0; i < list.length; i++) {
         const r = list[i]
-        if (!isDue(r) || !isActive(r) || !recordCounts(r) || walletExcluded(r)) continue
+        if (!inCurrentAccount(r) || !isDue(r) || !isActive(r) || !recordCounts(r) || walletExcluded(r)) continue
         const row = byMonth.get(monthKey(effectiveDate(r)))
         if (row) row[field] += r.amount
       }
