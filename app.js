@@ -686,7 +686,11 @@ function icon(name) {
     person: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.6 20a7.4 7.4 0 0 1 14.8 0"/></svg>',
     chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>'
   }
-  return icons[name] || ''
+  if (icons[name]) return icons[name]
+  if (name && String(name).trim()) {
+    return `<span class="custom-icon" aria-hidden="true">${escapeHtml(String(name).trim().slice(0, 8))}</span>`
+  }
+  return ''
 }
 
 // Friendly empty state with an optional icon so lists never look broken.
@@ -2943,11 +2947,6 @@ function renderMore() {
           <p class="muted tight">Works fully offline · updates automatically when online · an automatic data backup is exported before every update.</p>
           <button class="ghost-btn" data-action="install-app">${deferredInstall ? 'Install app' : 'Install app (browser menu)'}</button>
         `)}
-        ${settingsRow('up', 'Import from CSV', `
-          <p class="muted tight">Bring in your Notion exports: Wallets, Income, Expense, Transfer, Budget or Debt CSV. The type is detected automatically.</p>
-          <button class="ghost-btn" data-action="import-csv">Choose CSV file</button>
-          <input type="file" id="csv-input" accept=".csv,text/csv" hidden />
-        `)}
         ${settingsRow('safe', 'Backup', `
           <p class="muted tight">A backup holds this account's data: wallets, categories, income sources, goals, assets, debts and every transaction.</p>
           <p class="muted tight">${report.wallets} wallets · ${report.accounts} accounts · ${report.categories} budgets · ${report.sources} income sources · ${report.goals} goals · ${report.incomes} income · ${report.expenses} expenses · ${report.transfers} transfers · ${report.debts} debts · ${report.assets} assets</p>
@@ -3625,7 +3624,10 @@ function renderModal() {
           ${CATEGORY_ICONS.map((name) => `<button type="button" class="icon-pick ${c.icon === name ? 'on' : ''}" data-action="category-icon" data-value="${name}" aria-label="${name}">${icon(name)}</button>`).join('')}
           <input type="hidden" name="icon" value="${escapeHtml(c.icon || '')}" />
         </div>
-        <p class="muted tight" id="category-icon-hint">${c.icon ? `Showing the “${escapeHtml(c.icon)}” icon on this category's tile.` : "Pick an icon for this category, or leave it blank to show the first letter of its name."}</p>
+        <label style="margin-top:8px;display:block">Custom icon (emoji / keyboard)
+          <input type="text" id="category-icon-custom" maxlength="8" value="${escapeHtml((c.icon && !CATEGORY_ICONS.includes(c.icon)) ? c.icon : '')}" placeholder="e.g. ?? ?? ??" />
+        </label>
+        <p class="muted tight" id="category-icon-hint">${c.icon ? `Showing the "${escapeHtml(c.icon)}" icon on this category's tile.` : "Pick an icon or type/paste your own emoji. Leave blank to show the first letter."}</p>
       </div>
     `
   } else if (modal === 'source') {
@@ -3992,6 +3994,18 @@ function render() {
   }
   wireAmountCurrencyForm()
   wireAttachments()
+  const customCatIcon = document.getElementById('category-icon-custom')
+  if (customCatIcon) {
+    customCatIcon.addEventListener('input', () => {
+      const val = customCatIcon.value.trim().slice(0, 8)
+      const hidden = document.querySelector('#category-icon-row input[name="icon"]')
+      if (hidden) hidden.value = val
+      const row = document.getElementById('category-icon-row')
+      if (row) row.querySelectorAll('.icon-pick').forEach((b) => b.classList.toggle('on', !!val && b.dataset.value === val))
+      const hint = document.getElementById('category-icon-hint')
+      if (hint) hint.textContent = val ? `Showing custom icon "${val}" on this category's tile.` : "Pick an icon or type/paste your own emoji. Leave blank to show the first letter."
+    })
+  }
   // The Storage row measures asynchronously; patch it once the numbers arrive
   // instead of blocking the whole screen on navigator.storage.estimate().
   const storagePanel = document.querySelector('[data-storage-panel]')
@@ -4244,10 +4258,12 @@ document.addEventListener('click', (event) => {
     const next = hidden && hidden.value === actionEl.dataset.value ? '' : actionEl.dataset.value
     if (hidden) hidden.value = next
     row.querySelectorAll('.icon-pick').forEach((b) => b.classList.toggle('on', b.dataset.value === next))
+    const custom = document.getElementById('category-icon-custom')
+    if (custom && next) custom.value = ''
     const hint = document.getElementById('category-icon-hint')
     if (hint) hint.textContent = next
-      ? `Showing the “${next}” icon on this category's tile.`
-      : "Pick an icon for this category, or leave it blank to show the first letter of its name."
+      ? `Showing the "${next}" icon on this category's tile.`
+      : "Pick an icon or type/paste your own emoji. Leave blank to show the first letter."
     return
   }
   if (action === 'goal-mode') {
@@ -4682,7 +4698,6 @@ document.addEventListener('click', (event) => {
     return
   }
 
-  if (action === 'import-csv') { openFilePicker('csv-input', importCsvFile); return }
   if (action === 'export-backup') {
     try {
       downloadBackup(`personal-cash-flow-backup-${store.todayISO()}.json`)
@@ -5032,14 +5047,8 @@ document.addEventListener('change', (event) => {
     }
     return
   }
-  if (el && el.id === 'csv-input') {
-    // Handled by openFilePicker()'s own listener on the input (see below):
-    // a document-level listener misses the event once a re-render has detached
-    // the input, which is exactly what happened while the picker was open.
-    return
-  }
   if (el && el.id === 'backup-input') {
-    // Same as csv-input: the element-bound listener owns this file.
+    // Handled by openFilePicker()'s own listener on the input.
     return
   }
 })
@@ -5079,18 +5088,6 @@ function openFilePicker(inputId, onFile) {
   input.addEventListener('change', onChange)
   input.addEventListener('cancel', onCancel)
   input.click()
-}
-
-function importCsvFile(file) {
-  const reader = new FileReader()
-  reader.onload = () => {
-    const res = store.importCSVText(String(reader.result || ''))
-    if (!res.ok) toast(res.reason || "Couldn't read that CSV")
-    else toast(`Imported ${res.count} ${res.kind} row${res.count === 1 ? '' : 's'}`)
-    render()
-  }
-  reader.onerror = () => toast("Couldn't read that file")
-  reader.readAsText(file)
 }
 
 function importBackupFile(file) {

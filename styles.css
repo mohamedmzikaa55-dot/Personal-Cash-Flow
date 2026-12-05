@@ -4181,3 +4181,7 @@ body.tutorial-open .app-shell { filter: saturate(0.8); }
 :root[data-theme='light'] .avatar.expense { background: rgba(220, 38, 38, 0.10); color: #dc2626; }
 :root[data-theme='light'] .tile.expense .tile-label,
 :root[data-theme='light'] .tile.expense .tile-figure { color: #dc2626; }
+
+/* Custom category icon (emoji/keyboard) */
+.custom-icon { font-size: 16px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+.cat-tile .custom-icon { font-size: 18px; }

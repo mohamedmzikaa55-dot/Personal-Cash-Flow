@@ -363,13 +363,14 @@ function normalizeWallet(wallet) {
 }
 
 function normalizeCategory(category, index) {
+  const iconRaw = str(category.icon, 20)
   return {
     id: category.id || uid('c'),
     accountId: str(category.accountId, 60),
     name: str(category.name, 40) || 'Category',
     budget: Math.max(0, parseMoney(category.budget)),
     color: clampColor(category.color, index || 0),
-    icon: CATEGORY_ICONS.includes(str(category.icon, 20)) ? str(category.icon, 20) : ''
+    icon: iconRaw
   }
 }
 
